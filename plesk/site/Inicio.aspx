@@ -8,5 +8,5 @@
 <header><strong>RD<span>///</span></strong> RECURSOS DESUMANOS</header>
 <main id="root"></main><p id="msg" role="alert"></p>
 <script src="config.js"></script><script src="qr.js"></script>
-<script src="questions.js"></script><script src="routes.js"></script><script src="app.js"></script>
+<script>const questions={}</script><script src="routes.js"></script><script src="app.js"></script>
 </body></html>

@@ -82,6 +82,6 @@ try{
  assert.ok((await api('read')).error)
  assert.ok((await api('create',{code,number:'1234'})).error)
  const q=Function(readFileSync('docs/questions.js','utf8')+';return questions')()
- assert.equal(Object.keys(q).length,96)
- console.log('OK: 90 entradas, reinício, permissões, grupos, 40 votos válidos, repetição recusada, resultado, duplas, bloqueio, eliminação e 96 perguntas.')
+ assert.equal(Object.keys(q).length,240)
+ console.log('OK: 90 entradas, reinício, permissões, grupos, 40 votos válidos, repetição recusada, resultado, duplas, bloqueio, eliminação e 240 perguntas.')
 }finally{if(server?.exitCode===null&&!server.killed)await stop();rmSync(dir,{recursive:true,force:true})}

@@ -24,7 +24,7 @@ function qr(str){
 function landing(){
  root.innerHTML='<section id="hero"><label>JANTAR DE EMPRESA &nbsp; / &nbsp; '+(room?'SALA '+esc(room):'ORGANIZAÇÃO')+'</label><h1>'+(room?'Como te chamas?':'Quem é que foi?')+'</h1><form>'+(room?
  '<p>Usa o primeiro nome. Os outros participantes vão vê-lo nas votações. Podes sempre passar.</p><input id="name" maxlength="30" placeholder="O teu nome" autocomplete="given-name" required><button>Entrar na sala →</button>':
- '<p>96 perguntas, seis baralhos e uma sala para o jantar inteiro.</p><label>Nome do jantar<input id="title" maxlength="60" placeholder="Jantar da equipa" required></label><label>Número de sala (opcional)<input id="number" inputmode="numeric" pattern="[0-9]{4,10}" maxlength="10" placeholder="Automático · 8 algarismos"></label><label>Código privado de criação<input type="password" id="code" required></label><button>Criar sala e gerar QR →</button>')+'</form></section>'
+ '<p>Seis baralhos e uma sala para o jantar inteiro.</p><label>Nome do jantar<input id="title" maxlength="60" placeholder="Jantar da equipa" required></label><label>Número de sala (opcional)<input id="number" inputmode="numeric" pattern="[0-9]{4,10}" maxlength="10" placeholder="Automático · 8 algarismos"></label><label>Código privado de criação<input type="password" id="code" required></label><button>Criar sala e gerar QR →</button>')+'</form></section>'
  root.querySelector('form').onsubmit=e=>{e.preventDefault();room?send('join',{name:$('name').value}):send('create',{title:$('title').value,code:$('code').value,number:$('number').value})}
 }
 async function send(op,extra={}){
@@ -49,14 +49,14 @@ async function send(op,extra={}){
  finally{busy=false}
 }
 function pick(){
- return '<label>ESCOLHER CARTA<select id="pick">'+Object.entries(questions).map(([id,t])=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+id+' · '+esc(t)+'</option>').join('')+'</select></label><p id="preview"></p><label id="compareBox" hidden><input style="width:auto;display:inline" type="checkbox" id="compare"> Comparar equipa e acompanhantes</label>'+button('Lançar pergunta','start')
+ return '<label>ESCOLHER CARTA<select id="pick">'+Object.entries(questions).map(([id,t])=>'<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(id)+' · '+esc(t)+'</option>').join('')+'</select></label><p id="preview"></p><label id="compareBox" hidden><input style="width:auto;display:inline" type="checkbox" id="compare"> Comparar equipa e acompanhantes</label>'+button('Lançar pergunta','start')
 }
 function render(s){
  const name=esc(s.title),c=s.card
  if(display){
   const info='<small>'+name+' · Sala '+esc(room)+' · '+s.count+' participantes</small>'
   root.innerHTML=info+(s.phase==='lobby'?'<div class="ticket"><h2>Entra no jogo</h2>'+qr(invite())+'<b>'+esc(invite())+'</b></div>':
-    '<label>'+c+' · '+(s.compare?'Duas perspetivas':rules[c[0]])+'</label><h1>'+esc(questions[c])+'</h1>'+
+    '<label>'+c+' · '+(s.compare?'Duas perspetivas':rules[c[0]])+'</label><h1>'+esc(s.prompt||questions[c])+'</h1>'+
     (s.phase==='vote'?'<div id="count"></div>':s.phase==='pair'?'<h2>EU ou O MEU PAR?</h2>':'<h1><span>'+(s.top.map(t=>esc(t.name)+' · '+t.n).join('<br>')||'Sem votos')+'</span></h1>'))
   return
  }
@@ -67,7 +67,7 @@ function render(s){
    '<details id="settings"><summary>Participantes e gestão</summary><p>Todos entram como equipa. Toca no grupo para o mudar.</p>'+s.roster.map(p=>'<div class="row name"><b>'+esc(p.name)+'</b>'+button(p.group==='T'?'Equipa':'Acompanhante','group:'+p.id)+button('Retirar','remove:'+p.id,'alt')+'</div>').join('')+button('Guardar acesso privado','backup','alt')+button('Eliminar sala e dados','delete','alt')+'</details></div>'+
    '<div class="ticket"><strong>RECURSOS<br>DESUMANOS</strong><h2>'+name+'</h2><b>Sala '+esc(room)+'</b>'+qr(invite())+'Lê o QR e escreve o teu nome.<small>'+esc(invite())+'</small>'+button('Imprimir convite','print')+button('Copiar convite','copy','alt')+'</div></div>'
  }else{
-  html+='<label>'+c+' / '+(s.compare?'Lá em casa · Os dois grupos votam na equipa':rules[c[0]])+'</label><h1>'+esc(questions[c])+'</h1>'
+  html+='<label>'+c+' / '+(s.compare?'Lá em casa · Os dois grupos votam na equipa':rules[c[0]])+'</label><h1>'+esc(s.prompt||questions[c])+'</h1>'
   if(s.phase==='vote'){
    html+='<div id="count"></div>'
    if(admin)html+=button('Fechar e revelar','show')
@@ -110,7 +110,19 @@ root.onclick=async e=>{
  if(op==='lobby'&&screen.phase==='vote'&&!confirm('Cancelar a votação em curso?'))return
  send(op,{id,target:id,card:selected,compare,round:screen?.round})
 }
-if(display&&!key)msg.textContent='Abre a ligação do projetor fornecida pelo apresentador.'
+async function boot(){
+ if(iis&&admin){
+  try{
+   const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'catalog'})})
+   const data=await r.json()
+   if(!data.questions||!Object.keys(data.questions).length)throw Error(data.error||'Nenhuma pergunta ativa.')
+   Object.assign(questions,data.questions)
+   selected=questions.B01?'B01':Object.keys(questions)[0]
+  }catch(e){msg.textContent='Catálogo SQL indisponível. '+e.message;return}
+ }
+ if(display&&!key)msg.textContent='Abre a ligação do projetor fornecida pelo apresentador.'
 else if(!room||!key)landing();else send('read')
 setInterval(()=>{if(room&&key&&!document.hidden)send('read')},2300)
 setInterval(tick,250)
+}
+boot()

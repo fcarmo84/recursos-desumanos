@@ -11,8 +11,9 @@ with ZipFile(root.parent.parent/'Recursos-Desumanos-Plesk.zip','w',ZIP_DEFLATED)
         data=(site/f).read_bytes()
         if f.endswith('.vb'):data=b'\xef\xbb\xbf'+data
         z.writestr('site/'+f,data)
-    for f in ['app.js','style.css','questions.js','routes.js','qr.js','LICENSE-QR.txt']:
+    for f in ['app.js','style.css','routes.js','qr.js','LICENSE-QR.txt']:
         z.write(root.parent/'docs'/f,'site/'+f)
     z.write(root/'privado.exemplo.config','site/App_Data/privado.config')
-    for f in ['instalar.sql','LEIA-ME.md','teste.ps1']:
-        z.write(root/f,f)
+    z.writestr('site/App_Data/instalar.sql',(root/'instalar.sql').read_bytes())
+    for f in ['instalar.sql','verificar.sql','LEIA-ME.md','teste.ps1','configurar.ps1']:
+        z.writestr(f,b'\xef\xbb\xbf'+(root/f).read_bytes())

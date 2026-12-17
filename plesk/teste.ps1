@@ -10,7 +10,7 @@ function Invoke-RdTest([hashtable]$Payload){
 }
 function Assert-RdTest($ok,[string]$message){if(!$ok){throw $message}}
 $admin=Invoke-WebRequest -UseBasicParsing -Uri "$Base/admin"
-Assert-RdTest ($admin.Content -match 'questions.js') 'Verifica a raiz do site e o modo integrado do IIS.'
+Assert-RdTest ($admin.Content -match 'routes.js') 'Verifica a raiz do site e o modo integrado do IIS.'
 $secret=Read-Host 'Codigo de criacao da sala de teste' -AsSecureString
 $ptr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
 try{
@@ -20,6 +20,9 @@ $id=$created.room
 Assert-RdTest ($id -match '^[0-9]{8}$' -and $created.key) 'A API nao criou a sala.'
 $hostKey=$created.key
 try{
+$catalog=Invoke-RdTest @{op='catalog'}
+Assert-RdTest ($catalog.questions.B01) 'Verifica o catalogo SQL e a carta B01.'
+Write-Host 'Perguntas ativas:' ($catalog.questions.PSObject.Properties | Measure-Object).Count
  foreach($prefix in @('s','t')){
   $page=Invoke-WebRequest -UseBasicParsing -Uri "$Base/$prefix$id"
   Assert-RdTest ($page.Content -match 'app.js') 'Falha ao abrir uma rota.'
@@ -29,7 +32,8 @@ try{
  $lobby=Invoke-RdTest @{op='read';room=$id;key=$hostKey}
  Assert-RdTest ($lobby.count -eq 2) 'Entradas em falta.'
  $start=Invoke-RdTest @{op='start';room=$id;key=$hostKey;card='B01'}
- $ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.roster[1].id}
+ Assert-RdTest ($start.prompt -eq $catalog.questions.B01) 'Pergunta SQL diferente da ronda.'
+$ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.roster[1].id}
  $vote=Invoke-RdTest $ballot
  Assert-RdTest ($vote.votes -eq 1) 'O voto nao foi registado.'
  $repeat=$false

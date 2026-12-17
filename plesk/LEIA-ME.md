@@ -10,13 +10,25 @@ Pacote para um site independente em Plesk Windows, IIS integrado, ASP.NET cláss
 
 ## 2. SQL Server
 
-Cria ou seleciona a base de dados de destino. Sugestão de nome: RecursosDesumanos. Executa instalar.sql nessa base com uma conta com permissão para criar a tabela. O script não apaga tabelas. Para a aplicação basta permitir SELECT, INSERT e UPDATE em dbo.RD_Salas.
+No Plesk, confirma a criação de Jogosp2025 no servidor .\MSSQLSERVER2019 com o utilizador jogosp2025 limitado a essa base. Corrige os nomes no modelo se o fornecedor usar outro nome final. Não é necessário abrir acesso remoto. O script atua na base selecionada e não cria bases nem utilizadores.
 
-A tabela reserva o número e guarda o estado de cada sala em JSON. Uma transação SQL serializa alterações à mesma sala. Ao eliminar uma sala, o campo Estado fica a NULL e o número continua reservado. Os totais e a lista de participantes que responderam ficam separados. O objetivo é um jogo informal, sem identificação verificada de cada convidado.
+Escolhe um dos seguintes caminhos.
+
+- **Automático**. A primeira criação de sala com o código correto executa o ficheiro local site/App_Data/instalar.sql se faltar alguma das quatro tabelas e RD_INSTALAR estiver a 1. A conta tem de poder criar tabelas no esquema dbo. Depois de confirmar o funcionamento, muda RD_INSTALAR para 0 e retira o SQL de App_Data. A edição do ficheiro de configuração pode reiniciar a aplicação. Faz isto antes do jantar.
+- **Manual**. Executa instalar.sql na base de dados do jogo com uma conta autorizada. A atualização não apaga perguntas nem substitui personalizações. Para importar perguntas novas numa instalação com todas as tabelas já criadas, volta a executar o script manualmente. Desativa RD_INSTALAR no ficheiro privado. O resultado de uma instalação nova são seis linhas com 40 perguntas cada. O ficheiro verificar.sql é opcional.
+
+| Tabela | Conteúdo | Permissões em funcionamento |
+| --- | --- | --- |
+| RD_Categorias | Seis grupos e estado de ativação | SELECT |
+| RD_Perguntas | Texto e estado de cada pergunta | SELECT |
+| RD_Salas | Participantes, grupos, acessos, respostas e totais da ronda em JSON | SELECT, INSERT, UPDATE |
+| RD_Rondas | Histórico agregado de perguntas, respostas e votos por sala | SELECT, INSERT, UPDATE, DELETE |
+
+O código da categoria determina as regras de voto. Para editar perguntas, altera Texto ou Ativa e recarrega o painel do apresentador. Uma pergunta em curso conserva o texto inicial. As escolhas não são guardadas numa tabela que relacione votante e escolhido. Ao eliminar uma sala, o histórico de rondas é apagado e o número da sala fica reservado.
 
 ## 3. Configuração privada
 
-Extrai o ZIP no teu computador. Edita site/App_Data/privado.config localmente.
+Extrai o ZIP no teu computador. No PowerShell local, na pasta extraída, executa `.\configurar.ps1`. Introduz a palavra-passe SQL quando pedida e guarda o código de criação que aparece no fim. O utilitário prepara site/App_Data/privado.config sem enviar a senha pela rede. Se preferires, edita o ficheiro manualmente e substitui ambos os campos SUBSTITUIR.
 
 - RD_SQL deve conter o servidor, base de dados e conta SQL do alojamento. Usa o nome de servidor indicado pelo fornecedor e um certificado SQL válido. Se houver erro de certificado, confirma com o alojamento qual o nome correto e a cadeia de confiança.
 - RD_CODIGO deve ser um código aleatório privado de pelo menos 16 caracteres. Este código permite criar salas e não é o número público do convite.
@@ -37,5 +49,5 @@ Testa também com dois telemóveis em redes distintas. Verifica se os endereços
 3. Imprime o convite. O QR aponta apenas para a sala, por exemplo https://jogos.p2025.pt/s1234 . A pessoa escreve só o nome. Se houver nomes repetidos, acrescenta uma inicial.
 4. Abre o projetor pelo botão próprio ou copia a ligação do projetor para outro computador. A primeira abertura usa uma chave de leitura no fragmento da ligação, separada do convite e da chave de gestão. O endereço /t1234 sozinho não autoriza um novo dispositivo.
 5. Cada participante entra como equipa. Marca os acompanhantes no painel de gestão e fecha as entradas. É possível reabri-las no intervalo.
-6. Escolhe uma das 96 perguntas. A votação dura 30 segundos, com opção de passar. O apresentador revela o resultado. O grupo C permite comparar equipa e acompanhantes. As duplas F jogam com placas físicas.
+6. Escolhe uma das 240 perguntas. A votação dura 30 segundos, com opção de passar. O apresentador revela o resultado. O grupo C permite comparar equipa e acompanhantes. As duplas F jogam com placas físicas.
 7. Terminado o jantar, elimina a sala na gestão se não for necessária. Os participantes usam uma sessão por navegador. Não foram feitos testes de carga neste alojamento.

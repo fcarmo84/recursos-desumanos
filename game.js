@@ -37,7 +37,7 @@ export function game(s,b,now,uuid){
    s.top=winners.map(({name,n})=>({name,n}))
    for(const p of s.people)if(winners.some(w=>w.id===p.id)&&s.card[0]<'E')p.wins++
   }else if(op==='start'&&s.phase!=='vote'){
-   if(typeof b.card!=='string'||!/^[A-F](0[1-9]|1[0-6])$/.test(b.card))fail('Carta inválida.')
+   if(typeof b.card!=='string'||!/^[A-F](0[1-9]|[1-3][0-9]|40)$/.test(b.card))fail('Carta inválida.')
    s.card=b.card;s.round=uuid();s.end=now+30000;s.used=[];s.totals={};s.top=[]
    const a=s.card[0]
    s.compare=a==='C'&&b.compare===true

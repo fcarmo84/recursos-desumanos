@@ -4,7 +4,7 @@ Jogo em português para jantares de empresa. O apresentador cria a sala e imprim
 
 ## Instalação principal em jogos.p2025.pt
 
-Segue o [guia Plesk Windows e SQL Server](plesk/LEIA-ME.md). Para gerar o pacote com os ficheiros partilhados de docs, executa `python plesk/empacotar.py` com Python 3. O ZIP é criado um nível acima da pasta do repositório. A configuração real do alojamento nunca é incluída. As instruções de GitHub Pages e Cloudflare abaixo são uma alternativa independente.
+Para atualizar o catálogo a partir de docs/questions.js executa primeiro `python plesk/gerar_sql.py`. Segue o [guia Plesk Windows e SQL Server](plesk/LEIA-ME.md). Para gerar o pacote com os ficheiros partilhados de docs, executa `python plesk/empacotar.py` com Python 3. O ZIP é criado um nível acima da pasta do repositório. A configuração real do alojamento nunca é incluída. As instruções de GitHub Pages e Cloudflare abaixo são uma alternativa independente.
 
 ## Convites diretos
 

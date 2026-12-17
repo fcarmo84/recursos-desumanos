@@ -34,6 +34,7 @@ Public Class EstadoRD
     Public Property Fechada As Boolean
     Public Property Fase As String = "lobby"
     Public Property Carta As String = ""
+    Public Property Texto As String = ""
     Public Property Ronda As String = ""
     Public Property Fim As Long
     Public Property Dupla As Boolean
@@ -110,6 +111,54 @@ Public Class SalaApi
         End Try
     End Sub
 
+    Private Const CatalogoSql As String = "SELECT p.Codigo,p.Texto FROM dbo.RD_Perguntas p JOIN dbo.RD_Categorias c ON c.Codigo=p.Categoria WHERE p.Ativa=1 AND c.Ativa=1"
+
+    Private Function Cartas(cn As SqlConnection) As Object
+        Dim itens As New Dictionary(Of String,String)()
+        Using cmd As New SqlCommand(CatalogoSql & " ORDER BY p.Codigo",cn)
+            Using leitor = cmd.ExecuteReader()
+                While leitor.Read()
+                    itens.Add(leitor.GetString(0),leitor.GetString(1))
+                End While
+            End Using
+        End Using
+        Return New With {.questions=itens}
+    End Function
+
+    Private Sub GravarRonda(cn As SqlConnection, tx As SqlTransaction, numero As String, s As EstadoRD, op As String)
+        Using cmd As New SqlCommand("",cn,tx)
+            cmd.Parameters.Add("@n",SqlDbType.VarChar,10).Value=numero
+            If op="delete" Then
+                cmd.CommandText="DELETE FROM dbo.RD_Rondas WHERE Numero=@n"
+                cmd.ExecuteNonQuery()
+                Return
+            End If
+            If op="start" OrElse op="lobby" Then
+                cmd.CommandText="UPDATE dbo.RD_Rondas SET FimUtc=SYSUTCDATETIME(),Situacao=CASE WHEN Situacao='vote' THEN 'cancel' ELSE Situacao END WHERE Numero=@n AND FimUtc IS NULL"
+                cmd.ExecuteNonQuery()
+            End If
+            If op="start" Then
+                cmd.Parameters.Add("@c",SqlDbType.VarChar,3).Value=s.Carta
+                cmd.CommandText=CatalogoSql & " AND p.Codigo=@c"
+                Dim texto=TryCast(cmd.ExecuteScalar(),String)
+                If String.IsNullOrEmpty(texto) Then Throw New Aviso("Pergunta indisponível. Atualiza o painel.")
+                s.Texto=texto
+                cmd.Parameters.Add("@p",SqlDbType.NVarChar,400).Value=texto
+                cmd.Parameters.Add("@d",SqlDbType.Bit).Value=s.Dupla
+                cmd.Parameters.Add("@f",SqlDbType.VarChar,10).Value=s.Fase
+                cmd.CommandText="INSERT dbo.RD_Rondas(Ronda,Numero,Pergunta,Texto,Comparacao,Situacao) VALUES(@r,@n,@c,@p,@d,@f)"
+            ElseIf op="show" OrElse op="vote" Then
+                cmd.Parameters.Add("@a",SqlDbType.Int).Value=s.Votaram.Count
+                cmd.Parameters.Add("@v",SqlDbType.Int).Value=s.Pontos.Values.Sum()
+                cmd.CommandText="UPDATE dbo.RD_Rondas SET Respostas=@a,Votos=@v" & If(op="show",",Situacao='result',FimUtc=SYSUTCDATETIME()","") & " WHERE Ronda=@r AND Numero=@n"
+            Else
+                Return
+            End If
+            cmd.Parameters.Add("@r",SqlDbType.Char,64).Value=s.Ronda
+            cmd.ExecuteNonQuery()
+        End Using
+    End Sub
+
     Private Function Executar() As Object
         Dim op = Campo("op")
         Dim numero = Campo("room")
@@ -119,9 +168,26 @@ Public Class SalaApi
             numero = Campo("number")
             If numero = "" Then numero = (10000000 + (Convert.ToInt32(ChaveNova().Substring(0,7),16) Mod 90000000)).ToString()
         End If
-        If Not Regex.IsMatch(numero,"\A[0-9]{4,10}\z") Then Throw New Aviso("Usa entre 4 e 10 algarismos.")
+        If op<>"catalog" AndAlso Not Regex.IsMatch(numero,"\A[0-9]{4,10}\z") Then Throw New Aviso("Usa entre 4 e 10 algarismos.")
         Using cn As New SqlConnection(ConfigurationManager.AppSettings("RD_SQL"))
             cn.Open()
+            If op="catalog" Then Return Cartas(cn)
+            If op="create" AndAlso ConfigurationManager.AppSettings("RD_INSTALAR")="1" Then
+                Using chk As New SqlCommand("SELECT COUNT(*) FROM sys.tables WHERE schema_id=SCHEMA_ID('dbo') AND name IN ('RD_Salas','RD_Categorias','RD_Perguntas','RD_Rondas')",cn)
+                    If CInt(chk.ExecuteScalar())<4 Then
+                        Dim script = HttpContext.Current.Server.MapPath("~/App_Data/instalar.sql")
+                        If Not File.Exists(script) Then Throw New Aviso("Falta executar instalar.sql na base do jogo.")
+                        Try
+                            Using init As New SqlCommand(File.ReadAllText(script,Encoding.UTF8),cn)
+                                init.CommandTimeout=30
+                                init.ExecuteNonQuery()
+                            End Using
+                        Catch ex As SqlException
+                            Throw New Aviso("Instalação SQL não concluída. Executa instalar.sql com uma conta autorizada. Erro SQL " & ex.Number.ToString() & ".")
+                        End Try
+                    End If
+                End Using
+            End If
             Using tx = cn.BeginTransaction()
                 Dim modo = If(op="read" OrElse op="project",""," WITH (UPDLOCK,HOLDLOCK)")
                 Using cmd As New SqlCommand("SELECT Estado FROM dbo.RD_Salas" & modo & " WHERE Numero=@n",cn,tx)
@@ -141,10 +207,11 @@ Public Class SalaApi
                         If raw Is Nothing OrElse Convert.IsDBNull(raw) Then Throw New Aviso("Sala inexistente ou encerrada.")
                         s = json.Deserialize(Of EstadoRD)(DirectCast(raw,String))
                         If op="delete" AndAlso s.Admin=Hash(Campo("key")) Then
+                            GravarRonda(cn,tx,numero,s,op)
                             s=Nothing
                             resposta=New With {.deleted=True}
                         Else
-                            resposta=Jogar(s,op)
+                            resposta=Jogar(s,op,cn,tx,numero)
                         End If
                         cmd.CommandText="UPDATE dbo.RD_Salas SET Estado=@s,AlteradaUtc=SYSUTCDATETIME() WHERE Numero=@n"
                     End If
@@ -197,7 +264,7 @@ Public Class SalaApi
         s.Fase="result"
     End Sub
 
-    Private Function Jogar(s As EstadoRD,op As String) As Object
+    Private Function Jogar(s As EstadoRD,op As String,cn As SqlConnection,tx As SqlTransaction,numero As String) As Object
         Dim assinatura = Hash(Campo("key"))
         Dim gestor = s.Admin=assinatura
         Dim proj = op="project" AndAlso Campo("key")<>"" AndAlso s.Projetor=Campo("key")
@@ -238,11 +305,12 @@ Public Class SalaApi
                     s.Pontos.Clear()
                     s.Dupla=False
                     s.Carta=""
+                    s.Texto=""
                     s.Fase="lobby"
                     s.Fim=0
                     If op="start" Then
                         Dim carta=Campo("card")
-                        If Not Regex.IsMatch(carta,"\A[A-F](0[1-9]|1[0-6])\z") Then Throw New Aviso("Carta inválida.")
+                        If Not Regex.IsMatch(carta,"\A[A-F][0-9]{2}\z") Then Throw New Aviso("Carta inválida.")
                         s.Carta=carta
                         s.Ronda=ChaveNova()
                         s.Dupla=carta.StartsWith("C") AndAlso body.ContainsKey("compare") AndAlso Object.Equals(body("compare"),True)
@@ -270,6 +338,7 @@ Public Class SalaApi
                     Throw New Aviso("Operação inválida.")
             End Select
         End If
+        If op="start" OrElse op="show" OrElse op="vote" OrElse op="lobby" Then GravarRonda(cn,tx,numero,s,op)
         Dim lista As New List(Of Object)()
         Dim escolhas As List(Of Object)=Nothing
         Dim votou = pessoa IsNot Nothing AndAlso s.Votaram.Contains(pessoa.Id)
@@ -284,7 +353,7 @@ Public Class SalaApi
                 If membro IsNot pessoa AndAlso Candidato(s,membro) Then escolhas.Add(New With {.id=membro.Id,.name=membro.Nome})
             Next
         End If
-        Return New With {.title=s.Titulo,.[lock]=s.Fechada,.phase=s.Fase,.card=s.Carta,.round=s.Ronda,
+        Return New With {.title=s.Titulo,.prompt=s.Texto,.[lock]=s.Fechada,.phase=s.Fase,.card=s.Carta,.round=s.Ronda,
             .compare=s.Dupla,.[left]=Math.Max(0L,s.Fim-instante),.top=s.Topo,.roster=lista,.options=escolhas,
             .count=s.Pessoas.Count,.votes=s.Votaram.Count,.voted=votou,.token=token,
             .who=If(pessoa Is Nothing,"",pessoa.Nome),.[group]=If(pessoa Is Nothing,"",pessoa.Grupo),
