@@ -1,3 +1,5 @@
+Para as cinco edições, lê também JOGOS.md. Depois da instalação base executa jogos.sql.
+
 RECURSOS DESUMANOS  |  Instalação no Plesk Windows
 jogos.p2025.pt  •  SQL Server 2019  •  240 perguntas
 

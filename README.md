@@ -1,3 +1,7 @@
+# Jogos P2025
+
+A versão ASP.NET para Plesk inclui cinco jogos. Consulta [a atualização e as regras](plesk/JOGOS.md) e executa `python plesk/empacotar.py` para gerar os pacotes. A versão local e o Worker mantêm o jogo de empresa.
+
 # Recursos Desumanos
 
 Jogo em português para jantares de empresa. O moderador partilha a ligação da sala. Basta um telemóvel por participante. A sala continua guardada quando se fecha o navegador.
