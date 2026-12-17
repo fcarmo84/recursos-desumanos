@@ -65,11 +65,13 @@ $ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.ros
  $joined=Invoke-RdTest @{op='read';room=$id;key=$late.token}
  Assert-RdTest ($joined.phase -eq 'reading') 'O convidado nao entrou na ronda seguinte.'
  $private=Invoke-RdTest @{op='read';room=$id;key=$reader}
- Assert-RdTest ($private.mine -and $private.prompt -and $private.card -ne 'B01') 'Falhou a leitura privada.'
+ Assert-RdTest ($private.mine -and $private.prompt -and $private.prompt -eq $catalog.questions.($private.card) -and $private.card -ne 'B01') 'Falhou a leitura privada.'
  $other=Invoke-RdTest @{op='pass';room=$id;key=$reader;round=$draw.round}
  Assert-RdTest ($other.reader -ne $draw.reader -and !$other.card) 'Falhou a passagem de vez.'
  $opened=Invoke-RdTest @{op='ready';room=$id;key=$hostKey;round=$draw.round}
- Assert-RdTest ($opened.left -eq 45000 -and $opened.card -eq $private.card) 'Falhou o tempo de resposta.'
+ Assert-RdTest ($opened.left -eq 45000 -and $opened.card -eq $private.card -and $opened.prompt -eq $private.prompt) 'Falhou o tempo de resposta.'
+ $mobile=Invoke-RdTest @{op='read';room=$id;key=$two.token}
+ Assert-RdTest ($mobile.prompt -eq $private.prompt) 'A pergunta da votacao nao chegou ao participante.'
  $plus=Invoke-RdTest @{op='extend';room=$id;key=$hostKey;round=$draw.round}
  Assert-RdTest ($plus.left -gt 45000 -and $plus.phase -eq 'vote') 'Falhou o prolongamento.'
  $back=Invoke-RdTest @{op='skip';room=$id;key=$hostKey;round=$draw.round}

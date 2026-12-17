@@ -9,6 +9,10 @@ assert.equal(values.length,240)
 assert.deepEqual(Object.fromEntries(values.map(m=>[m[1],m[2].replaceAll("''","'")])),qs)
 assert.equal(new Set(Object.values(qs)).size,240)
 for(const ch of 'ABCDEF')assert.equal(values.filter(m=>m[1][0]===ch).length,40)
+const vb=read('site/App_Code/SalaApi.vb')
+assert.match(vb,/PerguntaSql As String = "SELECT p\.Texto FROM /)
+assert.match(vb,/Dim texto=TextoDaCarta\(cn,tx,s.Carta\)/)
+assert.doesNotMatch(vb,/cmd.CommandText=CatalogoSql & " AND p.Codigo=@c"/)
 const base='https://jogos.p2025.pt'
 for (const [page,host] of [['s1234#palco',true],['s1234',false],['t1234',false]]){
  const root={},msg={dataset:{}}
@@ -23,6 +27,15 @@ for (const [page,host] of [['s1234#palco',true],['s1234',false],['t1234',false]]
  await new Promise(resolve=>setImmediate(resolve))
  if(msg.textContent)throw Error(msg.textContent);assert.match(root.innerHTML,/Texto alterado em SQL/)
  assert.equal(root.innerHTML.includes('F40'),host)
+ context.state={phase:'reading',card:'B08',mine:true,reader:'Filipe',prompt:qs.B08}
+ vm.runInContext('render(state)',context)
+ assert.ok(root.innerHTML.includes(qs.B08))
+ context.state.mine=false
+ vm.runInContext('render(state)',context)
+ assert.ok(!root.innerHTML.includes(qs.B08))
+ context.state.phase='vote'
+ vm.runInContext('render(state)',context)
+ assert.ok(root.innerHTML.includes(qs.B08))
  const result={phase:'result',title:'Sala',card:'B01',prompt:'Pergunta?',votes:6,validVotes:5,eligibleCount:8,top:[],podium:[{rank:1,label:'',name:'A & B',id:'abc',total:5,n:3}],replied:[]}
  context.state=result
  vm.runInContext('render(state)',context)

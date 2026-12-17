@@ -175,6 +175,15 @@ Public Class SalaApi
 
     Private Const CatalogoSql As String = "SELECT p.Codigo,p.Texto FROM dbo.RD_Perguntas p JOIN dbo.RD_Categorias c ON c.Codigo=p.Categoria WHERE p.Ativa=1 AND c.Ativa=1"
 
+    Private Const PerguntaSql As String = "SELECT p.Texto FROM dbo.RD_Perguntas p JOIN dbo.RD_Categorias c ON c.Codigo=p.Categoria WHERE p.Ativa=1 AND c.Ativa=1 AND p.Codigo=@c"
+
+    Private Shared Function TextoDaCarta(cn As SqlConnection,tx As SqlTransaction,codigo As String) As String
+        Using consulta As New SqlCommand(PerguntaSql,cn,tx)
+            consulta.Parameters.Add("@c",SqlDbType.VarChar,3).Value=codigo
+            Return TryCast(consulta.ExecuteScalar(),String)
+        End Using
+    End Function
+
     Private Function Cartas(cn As SqlConnection) As Object
         Dim itens As New Dictionary(Of String,String)()
         Using cmd As New SqlCommand(CatalogoSql & " ORDER BY p.Codigo",cn)
@@ -201,8 +210,7 @@ Public Class SalaApi
             End If
             If op="start" Then
                 cmd.Parameters.Add("@c",SqlDbType.VarChar,3).Value=s.Carta
-                cmd.CommandText=CatalogoSql & " AND p.Codigo=@c"
-                Dim texto=TryCast(cmd.ExecuteScalar(),String)
+                Dim texto=TextoDaCarta(cn,tx,s.Carta)
                 If String.IsNullOrEmpty(texto) Then Throw New Aviso("Pergunta indisponível. Atualiza o painel.")
                 s.Texto=texto
                 cmd.Parameters.Add("@p",SqlDbType.NVarChar,400).Value=texto
@@ -286,8 +294,9 @@ Public Class SalaApi
                             resposta=New With {.deleted=True}
                         Else
                             Dim anterior=s.Fase
+                            Dim textoAnterior=s.Texto
                             resposta=Jogar(s,op,cn,tx,numero)
-                            If s.Fase<>anterior Then escrever=True
+                            If s.Fase<>anterior OrElse s.Texto<>textoAnterior Then escrever=True
                         End If
                         cmd.CommandText="UPDATE dbo.RD_Salas SET Estado=@s,AlteradaUtc=SYSUTCDATETIME() WHERE Numero=@n"
                     End If
@@ -447,6 +456,19 @@ Public Class SalaApi
             s.Pessoas.Add(pessoa)
         End If
         If Not gestor AndAlso Not proj AndAlso pessoa Is Nothing Then Throw New Aviso("Sessão inválida.")
+        ' Recupera apenas a ronda atual se a versão anterior guardou o código como texto.
+        If (op="read" OrElse proj) AndAlso s.Carta<>"" AndAlso s.Texto=s.Carta Then
+            Dim recuperado=TextoDaCarta(cn,tx,s.Carta)
+            If Not String.IsNullOrWhiteSpace(recuperado) AndAlso recuperado<>s.Carta Then
+                Using reparar As New SqlCommand("UPDATE dbo.RD_Rondas SET Texto=@texto WHERE Numero=@sala AND Ronda=@ronda AND Texto=Pergunta",cn,tx)
+                    reparar.Parameters.Add("@sala",SqlDbType.VarChar,10).Value=numero
+                    reparar.Parameters.Add("@ronda",SqlDbType.Char,64).Value=s.Ronda
+                    reparar.Parameters.Add("@texto",SqlDbType.NVarChar,400).Value=recuperado
+                    reparar.ExecuteNonQuery()
+                End Using
+                s.Texto=recuperado
+            End If
+        End If
         Dim leitura = s.Semi AndAlso s.Fase="vote" AndAlso instante<s.Fim-s.Duracao
         If s.Semi AndAlso s.Fase="vote" AndAlso instante>=s.Fim AndAlso (op="read" OrElse proj) Then
             Revelar(s)
