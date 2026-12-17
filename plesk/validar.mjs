@@ -30,6 +30,8 @@ for (const [page,host] of [['s1234#palco',true],['s1234',false],['t1234',false]]
  context.state={phase:'reading',card:'B08',mine:true,reader:'Filipe',prompt:qs.B08}
  vm.runInContext('render(state)',context)
  assert.ok(root.innerHTML.includes(qs.B08))
+ assert.doesNotMatch(root.innerHTML,/id="count"|15 s para ler/)
+ assert.match(root.innerHTML,/Já li/)
  context.state.mine=false
  vm.runInContext('render(state)',context)
  assert.ok(!root.innerHTML.includes(qs.B08))

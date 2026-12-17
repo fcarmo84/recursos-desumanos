@@ -10,16 +10,16 @@ export function game(s,b,now,uuid){
  const find=id=>s.people.find(p=>p.id===id)
  let me=s.people.find(p=>p.secret===b.key)
  s.duration??=30000
- const reading=()=>s.phase==='vote'&&s.auto&&now<s.end-s.duration
+ const reading=()=>s.phase==='vote'&&s.auto&&s.end===0
  const isOpen=()=>s.phase==='vote'&&!reading()&&now<s.end
  const choose=list=>list[parseInt(uuid().slice(0,8),16)%list.length]
  s.drawn??=[];s.readers??=[];s.skipped??=[]
  function drawReader(){
   const pool=s.people.filter(p=>!p.waiting&&!p.leaving&&!s.skipped.includes(p.id))
-  if(!pool.length){s.reader=null;s.end=now+s.duration;return}
+  if(!pool.length){s.reader=null;s.end=0;return}
   let fresh=pool.filter(p=>!s.readers.includes(p.id))
   if(!fresh.length){s.readers=[...s.skipped];fresh=pool}
-  s.reader=choose(fresh).id;s.readers.push(s.reader);s.end=now+s.duration+(s.large?45000:15000)
+  s.reader=choose(fresh).id;s.readers.push(s.reader);s.end=0
  }
  function nextRoster(){
   s.people=s.people.filter(p=>!p.leaving)
@@ -47,7 +47,7 @@ export function game(s,b,now,uuid){
   s.people.push(me)
  }
  if(!host&&!me)fail('Sessão inválida.')
- const expired=s.auto&&s.phase==='vote'&&now>=s.end&&op==='read'
+ const expired=!reading()&&s.auto&&s.phase==='vote'&&now>=s.end&&op==='read'
  const talking=()=>s.phase==='result'&&s.speaker&&now<s.end
  if(['lock','group','remove'].includes(op)){
   if(!host)fail('Só o moderador pode gerir a sala.')
@@ -81,7 +81,7 @@ export function game(s,b,now,uuid){
   me.partner=b.id
  }else if(op==='pass'||op==='ready'){
   if(!reading()||b.round!==s.round||(!host&&me.id!==s.reader))fail('A leitura já mudou.')
-  if(op==='pass'){s.skipped.push(s.reader);drawReader()}
+  if(op==='pass'){if(!s.reader)fail('Todos passaram.');s.skipped.push(s.reader);drawReader()}
   else s.end=now+s.duration
  }else if(op==='vote'){
   if(!isOpen()||b.round!==s.round||!can(me)||s.used.includes(me.id))fail('Voto indisponível.')
@@ -95,7 +95,7 @@ export function game(s,b,now,uuid){
   if(op==='extend'&&s.phase==='vote'&&now<s.end&&b.round===s.round){
    if(!reading())s.duration+=15000
    s.end+=15000
-  }else if(op==='lobby'||(op==='skip'&&s.phase==='vote'&&b.round===s.round&&(!s.auto||now<s.end))){nextRoster();s.phase='lobby';s.auto=false;s.reader=null;s.card='';s.used=[];s.totals={};s.top=[];s.podium=[];s.speaker=null;s.replied=[]}
+  }else if(op==='lobby'||(op==='skip'&&s.phase==='vote'&&b.round===s.round&&(!s.auto||reading()||now<s.end))){nextRoster();s.phase='lobby';s.auto=false;s.reader=null;s.card='';s.used=[];s.totals={};s.top=[];s.podium=[];s.speaker=null;s.replied=[]}
   else if(expired||(op==='show'&&s.phase==='vote'&&!reading())){
    s.phase='result'
    if(s.card[0]==='F'){
@@ -119,7 +119,7 @@ export function game(s,b,now,uuid){
    }
   }else if(['start','draw'].includes(op)&&s.phase!=='vote'){
    s.duration=['15','30','45','60'].includes(b.seconds)?1000*Number(b.seconds):30000
-   s.large=b.large===true||(b.large==null&&s.people.length>10);s.auto=op==='draw';s.skipped=[];s.reader=null
+   s.large=s.people.length>10;s.auto=op==='draw';s.skipped=[];s.reader=null
    if(s.auto){
     const deck=/^[A-F]$/.test(b.deck)?b.deck:'ABCD'
     const pool=[...deck].filter(valid).flatMap(c=>Array.from({length:40},(_,i)=>c+String(i+1).padStart(2,'0'))).filter(id=>!s.drawn.includes(id))
@@ -145,10 +145,10 @@ export function game(s,b,now,uuid){
  const members=me&&s.phase==='lobby'?s.people.filter(p=>p!==me).map(({name,id})=>({name,id})):null
  const options=me&&isOpen()&&can(me)&&!s.used.includes(me.id)?duo?[{id:me.id,name:'Eu'},{id:partner.id,name:'O meu par · '+partner.name}]:s.people.filter(p=>p!==me&&eligible(p)).map(({id,name})=>({id,name})):null
  if(options&&s.card[0]==='B')options.unshift({id:me.id,name:me.name,self:true})
- const privateRead=!!reading(),mine=privateRead&&me?.id===s.reader
+ const privateRead=!!reading(),mine=privateRead&&(s.reader?me?.id===s.reader:host)
  const results=s.phase==='result'&&!duo
  return {podium:results?s.podium||[]:[],replied:host&&results?s.replied||[]:[],
   speaker:talking()?find(s.speaker).name:'',speakerId:talking()?s.speaker:'',myReply:!!talking()&&me?.id===s.speaker,
   validVotes:results?Object.values(s.totals).reduce((a,b)=>a+b,0):0,eligibleCount:results?s.people.filter(can).length:0,
-  large:!!s.large,members,chosen:me?.partner||'',paired:partner?.name,pairs:pairs.length,score:partner?s.points[pairKey(me)]||0:0,hit:!!(partner&&duo&&s.phase==='result'&&(s.totals[me.id]===2||s.totals[partner.id]===2)),auto:!!s.auto,reader:privateRead?find(s.reader)?.name:null,mine,compare:s.compare,title:s.title,lock:s.lock,phase:privateRead?'reading':s.phase,card:privateRead&&!mine?'':s.card,round:s.round,left:Math.max(0,s.end-now-(privateRead?s.duration:0)),top:s.top,roster,options,count:s.people.length,votes:s.used.length,voted:!!me&&s.used.includes(me.id),who:me?.name,group:me?.group,token:op==='join'?me?.secret:undefined}
+  large:!!s.large,members,chosen:me?.partner||'',paired:partner?.name,pairs:pairs.length,score:partner?s.points[pairKey(me)]||0:0,hit:!!(partner&&duo&&s.phase==='result'&&(s.totals[me.id]===2||s.totals[partner.id]===2)),auto:!!s.auto,reader:privateRead?find(s.reader)?.name:null,mine,compare:s.compare,title:s.title,lock:s.lock,phase:privateRead?'reading':s.phase,card:privateRead&&!mine?'':s.card,round:s.round,left:privateRead?0:Math.max(0,s.end-now),top:s.top,roster,options,count:s.people.length,votes:s.used.length,voted:!!me&&s.used.includes(me.id),who:me?.name,group:me?.group,token:op==='join'?me?.secret:undefined}
 }

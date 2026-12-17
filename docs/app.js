@@ -103,12 +103,10 @@ async function send(op,extra={}){
 }
 let deck=localStorage.getItem('rd:deck:'+room)||'B'
 let seconds=localStorage.getItem('rd:seconds:'+room)||'30'
-let pace=localStorage.getItem('rd:pace:'+room)||'auto'
 function pick(){
- const timing='<label>LEITURA<select id="pace">'+[['auto','Automática · '+(screen.count>10?'45':'15')+' s'],['long','Levantar e ler para todos · 45 s'],['short','Leitura rápida · 15 s']].map(([v,t])=>'<option value="'+v+'" '+(v===pace?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
  const decks={ABCD:'Misturar A a D',A:'A · No trabalho',B:'B · À mesa · Todos juntos',C:'C · Lá em casa',D:'D · Convidados',E:'E · Brinde final',F:'F · A dois'}
- const voting='<label>TEMPO DE RESPOSTA<select id="seconds">'+['15','30','45','60'].map(v=>'<option value="'+v+'" '+(v===seconds?'selected':'')+'>'+v+' segundos</option>').join('')+'</select></label>'
- const draw='<section class="draw"><label>SEMIAUTOMÁTICO<select id="deck">'+Object.entries(decks).map(([v,t])=>'<option value="'+v+'" '+(v===deck?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+timing+voting+button('Próxima ronda →','draw')+'<small>Uma pessoa lê para toda a sala. Todos veem a mesma pergunta no telemóvel.</small></section>'
+ const voting='<label>TEMPO DE VOTAÇÃO<select id="seconds">'+['15','30','45','60'].map(v=>'<option value="'+v+'" '+(v===seconds?'selected':'')+'>'+v+' segundos</option>').join('')+'</select></label>'
+ const draw='<section class="draw"><label>SEMIAUTOMÁTICO<select id="deck">'+Object.entries(decks).map(([v,t])=>'<option value="'+v+'" '+(v===deck?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+voting+button('Próxima ronda →','draw')+'<small>Leitura sem limite de tempo. O leitor ou o moderador abre a votação.</small></section>'
  return draw+'<details id="manual"><summary>Escolha manual</summary><label>ESCOLHER CARTA<select id="pick">'+Object.entries(questions).map(([id,t])=>'<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(id)+' · '+esc(t)+'</option>').join('')+'</select></label><p id="preview"></p><label id="compareBox" hidden><input style="width:auto;display:inline" type="checkbox" id="compare"> Comparar equipa e acompanhantes</label>'+button('Lançar pergunta','start')+'</details>'
 }
 function results(s){
@@ -144,12 +142,15 @@ function render(s){
   mount(html+controls(s,s.myReply?'':button('Terminar resposta','finishReply:'+s.speakerId)));return
  }
  if(s.phase==='reading'){
-  let card='<small>'+name+' · SORTEIO</small><section class="reading"><label>'+(s.mine?'É A TUA VEZ DE LER':'VAI LER A PERGUNTA')+'</label><h1><span>'+esc(s.reader)+'</span></h1>'
-  if(s.large)card+=s.mine?'<p>Levanta-te, se puderes, e lê em voz alta para toda a sala.</p>':'<p>Vamos ouvir a pergunta. Todas as mesas jogam juntas.</p>'
-  card+=s.mine?'<h2>'+esc(s.prompt||questions[c])+'</h2>':'<p>A pergunta aparece para todos quando abrir a votação.</p>'
-  card+='<div id="count" role="timer"></div></section>'
-  if(s.mine)card+=button('Já li · Abrir votação','ready')+button('Passar a vez','pass','alt')
-  mount(card+controls(s,(s.mine?'':button('Abrir votação','ready')+button('Trocar leitor','pass','alt'))+button('+15 s para ler','extend','alt')+button('Saltar pergunta','skip','alt')));return
+  const reader=s.reader||'Moderador'
+  let card='<small>'+name+' · SORTEIO</small><section class="reading"><label>'+(s.mine?'É A TUA VEZ DE LER':'VAI LER A PERGUNTA')+'</label><h1><span>'+esc(reader)+'</span></h1>'
+  if(s.mine){
+   card+='<h2>'+esc(s.prompt||questions[c])+'</h2>'
+   card+='<p>'+(s.large?'Levanta-te, se puderes, e espera que a sala esteja pronta. ':'')+'Lê em voz alta, sem pressa. Quando terminares, abre a votação.</p>'
+  }else card+='<p>Vamos ouvir a pergunta. Aparece aqui quando a votação abrir.</p>'
+  card+='</section>'
+  if(s.mine)card+=button('Já li · Abrir votação','ready')+(s.reader?button('Passar a vez','pass','alt'):'')
+  mount(card+controls(s,(s.mine?'':button('Abrir votação','ready')+button('Trocar leitor','pass','alt'))+button('Saltar pergunta','skip','alt')));return
  }
  if(display){
   const info='<small>'+name+' · Sala '+esc(room)+' · '+peopleText(s.count)+'</small>'
@@ -184,7 +185,6 @@ function render(s){
  if(duo&&$('duo'))$('duo').open=true
  if($('partner'))$('partner').onchange=e=>send('partner',{id:e.target.value})
  if($('seconds'))$('seconds').onchange=e=>{seconds=e.target.value;localStorage.setItem('rd:seconds:'+room,seconds)}
- if($('pace'))$('pace').onchange=e=>{pace=e.target.value;localStorage.setItem('rd:pace:'+room,pace)}
  if($('deck'))$('deck').onchange=e=>{deck=e.target.value;localStorage.setItem('rd:deck:'+room,deck)}
  if(manual&&$('manual'))$('manual').open=true
  if($('pick')){$('compare').checked=compare;$('compare').onchange=e=>compare=e.target.checked;const show=()=>{selected=$('pick').value;$('compareBox').hidden=selected[0]!=='C';$('preview').textContent=rules[selected[0]]+' — '+questions[selected]};$('pick').onchange=show;show()}
@@ -192,7 +192,7 @@ function render(s){
 function tick(){
  if(!$('count'))return
  let n=Math.max(0,Math.ceil((deadline-Date.now())/1000))
- $('count').textContent=(n?n+' s':'Tempo esgotado')+(screen.speaker?' · Direito de resposta':screen.phase==='reading'?' · Leitura':' · '+screen.votes+(screen.votes===1?' resposta':' respostas'))
+ $('count').textContent=(n?n+' s':'Tempo esgotado')+(screen.speaker?' · Direito de resposta':' · '+screen.votes+(screen.votes===1?' resposta':' respostas'))
  if($('choices'))$('choices').hidden=!n
 }
 root.onclick=async e=>{
@@ -212,7 +212,7 @@ root.onclick=async e=>{
  }
  if(['delete','remove'].includes(op)&&!confirm(op==='delete'?'Eliminar definitivamente a sala e os dados?':'Retirar esta pessoa?'))return
  if(op==='skip'&&!confirm('Descartar esta pergunta e os votos e voltar à sala de espera?'))return
- send(op,{id,deck,seconds,large:pace==='auto'?undefined:pace==='long',target:id,card:selected,compare,round:screen?.round})
+ send(op,{id,deck,seconds,target:id,card:selected,compare,round:screen?.round})
 }
 async function boot(){
  if(iis&&admin){
@@ -230,7 +230,7 @@ let lastPoll=Date.now()
 setInterval(()=>{
  const now=Date.now()
  if(!room||!key||document.hidden||busy)return
- const boundary=(screen?.speaker||screen?.auto&&['reading','vote'].includes(screen.phase))&&now>=deadline
+ const boundary=(screen?.speaker||screen?.auto&&screen.phase==='vote')&&now>=deadline
  if(now-lastPoll>=(boundary?250:2100)){lastPoll=now;send('read')}
 },250)
 document.addEventListener?.('visibilitychange',()=>{if(!document.hidden&&room&&key&&!busy)send('read')})

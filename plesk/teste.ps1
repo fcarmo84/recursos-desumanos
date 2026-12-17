@@ -59,7 +59,7 @@ $ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.ros
  $done=Invoke-RdTest @{op='finishReply';room=$id;key=$two.token;id=$winner;round=$start.round}
  Assert-RdTest (!$done.speaker -and $done.podium[0].n -eq 3) 'Falhou o regresso ao podio.'
  $draw=Invoke-RdTest @{op='draw';room=$id;key=$hostKey;deck='B';seconds='45';large=$true}
- Assert-RdTest ($draw.phase -eq 'reading' -and ($draw.mine -or !$draw.card) -and $draw.reader -and $draw.left -eq 45000) 'Falhou o sorteio.'
+ Assert-RdTest ($draw.phase -eq 'reading' -and ($draw.mine -or !$draw.card) -and $draw.reader -and $draw.left -eq 0) 'Falhou o sorteio.'
  $reader=switch($draw.reader){
   'Teste A' {$one.token}
   'Teste B' {$two.token}

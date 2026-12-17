@@ -16,7 +16,7 @@ for(const n of [6,10,90]){
  for(let i=0;i<40;i++){
   const seconds=['15','30','45','60'][i%4]
   const r=act('draw','host',{deck:'B',seconds})
-  assert.equal(r.left,n>10?45000:15000)
+  assert.equal(r.left,0)
   assert.equal(r.card,'');assert.equal(r.phase,'reading')
   const k=key(r.reader),q=act('read',k)
   assert(q.mine&&q.card.startsWith('B'))
@@ -28,10 +28,13 @@ for(const n of [6,10,90]){
   assert.throws(()=>act('pass',other))
   assert.throws(()=>act('extend',other))
   assert.throws(()=>act('vote',other,{target:id(0)}))
-  if(i%2===0){
-   assert.equal(act('extend').left,r.left+15000)
-   now+=r.left+15000
-  }else act('ready',k)
+  now+=600000
+  assert.equal(act('read',other).phase,'reading')
+  assert.equal(act('read',other).card,'')
+  assert.equal(act('read',k).card,q.card)
+  assert.throws(()=>act('extend'))
+  assert.throws(()=>act('show'))
+  act('ready',i%2===0?k:'host')
   assert.equal(act('read',other).left,seconds*1000)
   assert.equal(act('extend').phase,'vote')
   assert.equal(act('read',k).options.length,n)
@@ -48,7 +51,14 @@ for(const n of [6,10,90]){
   const prev=r.reader;r=act('pass',key(prev))
   assert.notEqual(prev,r.reader);assert.equal(s.card,card)
  }
- assert.equal(r.phase,'vote');assert.equal(act('skip').phase,'lobby')
+ assert.equal(r.phase,'reading')
+ assert.equal(act('read').mine,true)
+ assert.equal(act('read').card,card)
+ assert.equal(act('read',keys[0]).card,'')
+ assert.equal(act('ready').phase,'vote')
+ assert.equal(act('skip').phase,'lobby')
+ act('draw','host',{deck:'E'})
+ assert.equal(act('skip').phase,'lobby')
  act('partner',keys[0],{id:id(1)})
  assert.throws(()=>act('draw','host',{deck:'F'}))
  act('partner',keys[1],{id:id(0)})
