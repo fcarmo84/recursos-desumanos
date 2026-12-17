@@ -23,7 +23,7 @@ function qr(str){
 }
 function switcher(){
  if(display||!room||!localStorage.getItem('rd:'+room+':admin'))return ''
- return button(admin?'Jogar também':screen?.phase==='result'?'Gerir a sala · Próxima ronda':'Gerir a sala','switch','alt')
+ return button(admin?'Jogar também':screen?.phase==='result'&&!screen.speaker?'Gerir a sala · Próxima ronda':'Gerir a sala','switch','alt')
 }
 function landing(){
  root.innerHTML='<section id="hero"><label>RECURSOS DESUMANOS &nbsp; / &nbsp; '+(room?'SALA '+esc(room):'ORGANIZAÇÃO')+'</label><h1>'+(room?'Como te chamas?':'Quem é que foi?')+'</h1><form>'+(room?
@@ -66,8 +66,35 @@ function pick(){
  const draw='<section class="draw"><label>SEMIAUTOMÁTICO<select id="deck">'+Object.entries(decks).map(([v,t])=>'<option value="'+v+'" '+(v===deck?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+timing+voting+button('Próxima ronda →','draw')+'<small>Uma pessoa lê para toda a sala. Todos veem a mesma pergunta no telemóvel.</small></section>'
  return draw+'<details id="manual"><summary>Escolha manual</summary><label>ESCOLHER CARTA<select id="pick">'+Object.entries(questions).map(([id,t])=>'<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(id)+' · '+esc(t)+'</option>').join('')+'</select></label><p id="preview"></p><label id="compareBox" hidden><input style="width:auto;display:inline" type="checkbox" id="compare"> Comparar equipa e acompanhantes</label>'+button('Lançar pergunta','start')+'</details>'
 }
+function results(s){
+ if(s.card[0]==='F'||!s.podium)return '<h2>'+(s.top.map(t=>esc(t.name)+' · '+t.n).join('<br>')||'Sem votos')+'</h2>'
+ const number=(n,one,many)=>n+' '+(n===1?one:many)
+ let html='<section class="podium"><label>PÓDIO DA RONDA</label>'
+ for(const group of s.compare?['Equipa','Acompanhantes']:['']){
+  if(group)html+='<h2>'+group+'</h2>'
+  const rows=s.podium.filter(x=>x.label===group)
+  if(!rows.length)html+='<p>Sem votos válidos.</p>'
+  for(const x of rows){
+   const pct=Math.round(100*x.n/x.total)
+   html+='<div class="place p'+x.rank+'"><b>'+['','🥇','🥈','🥉'][x.rank]+' '+esc(x.name)+'</b><div>'+number(x.n,'voto','votos')+' · '+pct+'%</div><meter min="0" max="'+x.total+'" value="'+x.n+'" aria-label="Percentagem de votos">'+pct+'%</meter></div>'
+  }
+ }
+ const passes=s.votes-s.validVotes
+ html+='<small>'+number(s.validVotes,'voto válido','votos válidos')+' · '+number(passes,'abstenção','abstenções')+' · '+(s.eligibleCount-s.votes)+' sem resposta</small></section>'
+ if(admin){
+  const winners=new Map(s.podium.filter(x=>x.rank===1).map(x=>[x.id,x.name]))
+  for(const [id,name] of winners)if(!s.replied.includes(id))html+=button('Dar direito de resposta · '+name,'reply:'+id)
+ }
+ return html
+}
 function render(s){
  const name=esc(s.title),c=s.card
+ if(s.speaker){
+  let html='<section class="reading"><label>DIREITO DE RESPOSTA</label><h1><span>'+esc(s.speaker)+'</span></h1><h2>'+esc(s.prompt||questions[c])+'</h2>'
+  html+='<p>'+(s.myReply?'Tens a palavra. Podes contar a tua versão ou passar.':'Vamos ouvir a sua versão!')+'</p><div id="count" role="timer"></div></section>'
+  if(admin||s.myReply)html+=button(s.myReply?'Passar ou terminar':'Terminar resposta','finishReply:'+s.speakerId)
+  root.innerHTML=html+switcher();return
+ }
  if(s.phase==='reading'){
   let card='<small>'+name+' · SORTEIO</small><section class="reading"><label>'+(s.mine?'É A TUA VEZ DE LER':'VAI LER A PERGUNTA')+'</label><h1><span>'+esc(s.reader)+'</span></h1>'
   if(s.large)card+=s.mine?'<p>Levanta-te, se puderes, e lê em voz alta para toda a sala.</p>':'<p>Vamos ouvir a pergunta. Todas as mesas jogam juntas.</p>'
@@ -81,7 +108,7 @@ function render(s){
   const info='<small>'+name+' · Sala '+esc(room)+' · '+s.count+' participantes</small>'
   root.innerHTML=info+(s.phase==='lobby'?'<div class="ticket"><h2>Entra no jogo</h2>'+qr(invite())+'<b>'+esc(invite())+'</b></div>':
     '<label>'+c+' · '+(s.compare?'Duas perspetivas':rules[c[0]])+'</label><h1>'+esc(s.prompt||questions[c])+'</h1>'+
-    (s.phase==='vote'?'<div id="count"></div>':'<h1><span>'+(s.top.map(t=>esc(t.name)+' · '+t.n).join('<br>')||'Sem votos')+'</span></h1>'))
+    (s.phase==='vote'?'<div id="count"></div>':results(s)))
   return
  }
  let html='<small class="hide">'+name+' &nbsp; / &nbsp; '+s.count+' participantes'+(admin?'':' · '+esc(s.who)+' · '+(s.group==='T'?'Equipa':'Acompanhante'))+'</small>'
@@ -101,7 +128,7 @@ function render(s){
    else if(s.options)html+='<div id="choices">'+(c[0]==='F'?'<p>Quem dos dois? Escolhe sem mostrar ao teu par.</p>':'<input placeholder="Procurar nome" id="filter">')+button('Passar','vote:','alt')+'<div class="vote">'+s.options.sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(p=>button(p.name,'vote:'+p.id)).join('')+'</div></div>'
    else html+='<p>'+(s.voted?'Resposta registada.':'Aguarda a revelação.')+'</p>'
   }
-  if(s.phase==='result')html+='<label>'+(c[0]==='F'?'A DOIS':'ESCOLHA DA SALA')+'</label><h1><span>'+(s.top.map(t=>esc(t.name)+' · '+t.n).join('<br>')||'Sem votos')+'</span></h1>'
+  if(s.phase==='result')html+=results(s)
   if(s.phase==='result'&&c[0]==='F'&&s.paired)html+='<h2>'+(s.hit?'Em sintonia! +1 ponto':'Sem ponto desta vez.')+'</h2><p>Dupla com '+esc(s.paired)+' · Total de pontos da dupla · '+s.score+'</p>'
   if(admin&&s.phase!=='vote')html+=pick()+button('Voltar à sala de espera','lobby','alt')
  }
@@ -121,7 +148,7 @@ function render(s){
 function tick(){
  if(!$('count'))return
  let n=Math.max(0,Math.ceil((deadline-Date.now())/1000))
- $('count').textContent=(n?n+' s':'Tempo esgotado')+(screen.phase==='reading'?' · Leitura':' · '+screen.votes+' respostas')
+ $('count').textContent=(n?n+' s':'Tempo esgotado')+(screen.speaker?' · Direito de resposta':screen.phase==='reading'?' · Leitura':' · '+screen.votes+' respostas')
  if($('choices'))$('choices').hidden=!n
 }
 root.onclick=async e=>{
@@ -159,7 +186,7 @@ let lastPoll=Date.now()
 setInterval(()=>{
  const now=Date.now()
  if(!room||!key||document.hidden||busy)return
- const boundary=screen?.auto&&['reading','vote'].includes(screen.phase)&&now>=deadline
+ const boundary=(screen?.speaker||screen?.auto&&['reading','vote'].includes(screen.phase))&&now>=deadline
  if(now-lastPoll>=(boundary?250:2100)){lastPoll=now;send('read')}
 },250)
 document.addEventListener?.('visibilitychange',()=>{if(!document.hidden&&room&&key&&!busy)send('read')})

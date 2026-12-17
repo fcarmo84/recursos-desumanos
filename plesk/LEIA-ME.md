@@ -55,3 +55,11 @@ Guarda a ligação de gestão em Participantes e gestão → Guardar acesso priv
 5. O resultado aparece em cada telemóvel quando o tempo terminar e a aplicação consultar a sala. Os empates são partilhados. A ronda seguinte só começa quando quiseres. Em escolha manual, usa **Fechar e revelar** no fim da votação.
 6. Para **A dois**, cada membro da dupla escolhe o nome do outro na sala de espera. A dupla fica confirmada quando ambos o fazem. Seleciona o baralho F na gestão. Cada um responde «Eu» ou «O meu par». Se os dois indicarem a mesma pessoa, a dupla ganha um ponto. Cada dupla vê o próprio total. A sala vê quantas acertaram.
 7. No fim, volta à sala de espera e elimina a sala na gestão se já não for necessária.
+
+## Pódio e direito de resposta
+
+Nos baralhos A a E, o pódio mostra os três primeiros lugares e todos os empatados. Se dois jogadores partilharem o primeiro lugar, o seguinte fica em terceiro. As percentagens usam todos os votos válidos do respetivo grupo. A contagem distingue quem passou de quem não respondeu. A comparação em C mostra dois pódios.
+
+Em cada ronda, o moderador pode dar 30 segundos a cada vencedor, uma vez por pessoa. A resposta é falada na sala. O jogo não grava áudio. Quem recebe a palavra pode passar ou terminar no telemóvel. O moderador também pode terminar. Quando o tempo acaba, a aplicação volta ao pódio e aguarda a próxima ronda. O baralho F conserva a pontuação das duplas.
+
+Para atualizar a versão Sorteio, entre partidas, substitui app.js, style.css e App_Code/SalaApi.vb pelos ficheiros da pasta site. Mantém App_Data e a configuração privada. Não há alterações ao SQL. Recarrega a página nos dispositivos.

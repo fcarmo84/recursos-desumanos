@@ -39,7 +39,17 @@ export function game(s,b,now,uuid){
  }
  if(!host&&!me)fail('Sessão inválida.')
  const expired=s.auto&&s.phase==='vote'&&now>=s.end&&op==='read'
- if(op==='partner'){
+ const talking=()=>s.phase==='result'&&s.speaker&&now<s.end
+ if(op==='reply'||op==='finishReply'){
+  if(s.phase!=='result'||b.round!==s.round)fail('A ronda já mudou.')
+  if(op==='reply'){
+   if(!host||talking()||!s.podium?.some(x=>x.rank===1&&x.id===b.id)||s.replied.includes(b.id))fail('Direito de resposta indisponível.')
+   s.speaker=b.id;s.replied.push(b.id);s.end=now+30000
+  }else{
+   if(!talking()||b.id!==s.speaker||(!host&&me.id!==s.speaker))fail('Resposta indisponível.')
+   s.speaker=null;s.end=now
+  }
+ }else if(op==='partner'){
   if(!me||s.phase!=='lobby'||(b.id!==''&&(!find(b.id)||me.id===b.id)))fail('Par indisponível.')
   me.partner=b.id
  }else if(op==='pass'||op==='ready'){
@@ -54,10 +64,11 @@ export function game(s,b,now,uuid){
   if(b.target)s.totals[b.target]=(s.totals[b.target]||0)+1
  }else if(expired||!['join','read'].includes(op)){
   if(!host&&!expired)fail('Apenas o apresentador pode fazer isso.')
+  if(talking())fail('Termina primeiro o direito de resposta.')
   if(op==='extend'&&s.phase==='vote'&&now<s.end&&b.round===s.round){
    if(!reading())s.duration+=15000
    s.end+=15000
-  }else if(op==='lobby'||(op==='skip'&&s.phase==='vote'&&b.round===s.round&&(!s.auto||now<s.end))){s.phase='lobby';s.auto=false;s.reader=null;s.card='';s.used=[];s.totals={};s.top=[]}
+  }else if(op==='lobby'||(op==='skip'&&s.phase==='vote'&&b.round===s.round&&(!s.auto||now<s.end))){s.phase='lobby';s.auto=false;s.reader=null;s.card='';s.used=[];s.totals={};s.top=[];s.podium=[];s.speaker=null;s.replied=[]}
   else if(expired||(op==='show'&&s.phase==='vote'&&!reading())){
    s.phase='result'
    if(s.card[0]==='F'){
@@ -67,12 +78,16 @@ export function game(s,b,now,uuid){
     }
     s.top=[{name:'Duplas em sintonia',n:hits}]
    }else{
-   const best=(scores,label)=>{
-    const n=Math.max(0,...Object.values(scores))
-    return s.people.filter(p=>n&&scores[p.id]===n).map(p=>({name:label+p.name,n,id:p.id}))
+   const rank=(scores,label)=>{
+    const counts=Object.values(scores),total=counts.reduce((a,b)=>a+b,0)
+    return s.people.filter(p=>scores[p.id]).map(({id,name})=>{
+     const n=scores[id]
+     return {id,name,n,total,label,rank:1+counts.filter(v=>v>n).length}
+    }).filter(x=>x.rank<=3).sort((a,b)=>a.rank-b.rank)
    }
-   const winners=s.compare?[...best(s.groups.T,'Equipa · '),...best(s.groups.C,'Acompanhantes · ')]:best(s.totals,'')
-   s.top=winners.map(({name,n})=>({name,n}))
+   s.podium=s.compare?[...rank(s.groups.T,'Equipa'),...rank(s.groups.C,'Acompanhantes')]:rank(s.totals,'')
+   const winners=s.podium.filter(x=>x.rank===1)
+   s.top=winners.map(({name,n,label})=>({name:(label?label+' · ':'')+name,n}))
    for(const p of s.people)if(winners.some(w=>w.id===p.id)&&'ACD'.includes(s.card[0]))p.wins++
    }
   }else if(['start','draw'].includes(op)&&s.phase!=='vote'){
@@ -86,7 +101,7 @@ export function game(s,b,now,uuid){
     drawReader()
    }
    if(typeof b.card!=='string'||!/^[A-F](0[1-9]|[1-3][0-9]|40)$/.test(b.card))fail('Carta inválida.')
-   s.card=b.card;s.round=uuid();if(!s.drawn.includes(s.card))s.drawn.push(s.card);if(!s.auto)s.end=now+s.duration;s.used=[];s.totals={};s.top=[]
+   s.card=b.card;s.round=uuid();if(!s.drawn.includes(s.card))s.drawn.push(s.card);if(!s.auto)s.end=now+s.duration;s.used=[];s.totals={};s.top=[];s.podium=[];s.speaker=null;s.replied=[]
    const a=s.card[0]
    s.compare=a==='C'&&b.compare===true
    s.groups={T:{},C:{}}
@@ -105,5 +120,9 @@ export function game(s,b,now,uuid){
  const members=me&&s.phase==='lobby'?s.people.filter(p=>p!==me).map(({name,id})=>({name,id})):null
  const options=me&&isOpen()&&can(me)&&!s.used.includes(me.id)?duo?[{id:me.id,name:'Eu'},{id:partner.id,name:'O meu par · '+partner.name}]:s.people.filter(p=>p!==me&&eligible(p)).map(({id,name})=>({id,name})):null
  const privateRead=!!reading(),mine=privateRead&&me?.id===s.reader
- return {large:!!s.large,members,chosen:me?.partner||'',paired:partner?.name,pairs:pairs.length,score:partner?s.points[pairKey(me)]||0:0,hit:!!(partner&&duo&&s.phase==='result'&&(s.totals[me.id]===2||s.totals[partner.id]===2)),auto:!!s.auto,reader:privateRead?find(s.reader)?.name:null,mine,compare:s.compare,title:s.title,lock:s.lock,phase:privateRead?'reading':s.phase,card:privateRead&&!mine?'':s.card,round:s.round,left:Math.max(0,s.end-now-(privateRead?s.duration:0)),top:s.top,roster,options,count:s.people.length,votes:s.used.length,voted:!!me&&s.used.includes(me.id),who:me?.name,group:me?.group,token:op==='join'?me?.secret:undefined}
+ const results=s.phase==='result'&&!duo
+ return {podium:results?s.podium||[]:[],replied:host&&results?s.replied||[]:[],
+  speaker:talking()?find(s.speaker).name:'',speakerId:talking()?s.speaker:'',myReply:!!talking()&&me?.id===s.speaker,
+  validVotes:results?Object.values(s.totals).reduce((a,b)=>a+b,0):0,eligibleCount:results?s.people.filter(can).length:0,
+  large:!!s.large,members,chosen:me?.partner||'',paired:partner?.name,pairs:pairs.length,score:partner?s.points[pairKey(me)]||0:0,hit:!!(partner&&duo&&s.phase==='result'&&(s.totals[me.id]===2||s.totals[partner.id]===2)),auto:!!s.auto,reader:privateRead?find(s.reader)?.name:null,mine,compare:s.compare,title:s.title,lock:s.lock,phase:privateRead?'reading':s.phase,card:privateRead&&!mine?'':s.card,round:s.round,left:Math.max(0,s.end-now-(privateRead?s.duration:0)),top:s.top,roster,options,count:s.people.length,votes:s.used.length,voted:!!me&&s.used.includes(me.id),who:me?.name,group:me?.group,token:op==='join'?me?.secret:undefined}
 }

@@ -42,6 +42,14 @@ $ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.ros
  $result=Invoke-RdTest @{op='show';room=$id;key=$hostKey}
  $screen=Invoke-RdTest @{op='project';room=$id;key=$lobby.displayKey}
  Assert-RdTest ($screen.top[0].name -eq 'Teste B' -and !$screen.displayKey -and !$screen.roster) 'Falhou a leitura do projetor.'
+ Assert-RdTest ($result.podium[0].rank -eq 1 -and $result.validVotes -eq 1 -and $result.eligibleCount -eq 2) 'Falhou o podio.'
+ $winner=$result.podium[0].id
+ $talk=Invoke-RdTest @{op='reply';room=$id;key=$hostKey;id=$winner;round=$start.round}
+ Assert-RdTest ($talk.speaker -eq 'Teste B' -and $talk.left -eq 30000) 'Falhou a resposta.'
+ $mine=Invoke-RdTest @{op='read';room=$id;key=$two.token}
+ Assert-RdTest ($mine.myReply) 'Falhou o convite ao vencedor.'
+ $done=Invoke-RdTest @{op='finishReply';room=$id;key=$two.token;id=$winner;round=$start.round}
+ Assert-RdTest (!$done.speaker -and $done.podium[0].n -eq 1) 'Falhou o regresso ao podio.'
  $draw=Invoke-RdTest @{op='draw';room=$id;key=$hostKey;deck='B';seconds='45';large=$true}
  Assert-RdTest ($draw.phase -eq 'reading' -and !$draw.card -and $draw.reader -and $draw.left -eq 45000) 'Falhou o sorteio.'
  $reader=if($draw.reader -eq 'Teste A'){$one.token}else{$two.token}

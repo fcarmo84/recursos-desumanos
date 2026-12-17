@@ -28,6 +28,15 @@ Public Class ResultadoRD
     Public Property n As Integer
 End Class
 
+Public Class LugarRD
+    Public Property id As String
+    Public Property name As String
+    Public Property n As Integer
+    Public Property total As Integer
+    Public Property label As String
+    Public Property rank As Integer
+End Class
+
 Public Class EstadoRD
     Public Property Titulo As String
     Public Property Admin As String
@@ -50,6 +59,9 @@ Public Class EstadoRD
     Public Property Votaram As New List(Of String)()
     Public Property Sintonia As New Dictionary(Of String, Integer)()
     Public Property Pontos As New Dictionary(Of String, Integer)()
+    Public Property Orador As String = ""
+    Public Property Ouvidos As New List(Of String)()
+    Public Property Podio As New List(Of LugarRD)()
     Public Property Topo As New List(Of ResultadoRD)()
 End Class
 
@@ -287,18 +299,33 @@ Public Class SalaApi
         Dim vencedores As New HashSet(Of String)()
         Dim grupos As String() = If(s.Dupla,New String() {"T","C"},New String() {"*"})
         For Each g As String In grupos
-            Dim maior As Integer = 0
-            Dim etiqueta = If(g="T","Equipa · ",If(g="C","Acompanhantes · ",""))
+            Dim tituloGrupo = If(g="T","Equipa",If(g="C","Acompanhantes",""))
+            Dim lista As New List(Of LugarRD)()
+            Dim soma As Integer=0
             For Each jogador In s.Pessoas
                 Dim pontos As Integer
-                If s.Pontos.TryGetValue(g & jogador.Id,pontos) Then maior=Math.Max(maior,pontos)
+                If s.Pontos.TryGetValue(g & jogador.Id,pontos) AndAlso pontos>0 Then
+                    soma+=pontos
+                    lista.Add(New LugarRD With {.id=jogador.Id,.name=jogador.Nome,.n=pontos,.label=tituloGrupo})
+                End If
             Next
-            If maior=0 Then Continue For
-            For Each jogador In s.Pessoas
-                Dim pontos As Integer
-                If s.Pontos.TryGetValue(g & jogador.Id,pontos) AndAlso pontos=maior Then
-                    s.Topo.Add(New ResultadoRD With {.name=etiqueta & jogador.Nome,.n=maior})
-                    If vencedores.Add(jogador.Id) AndAlso "ACD".Contains(s.Carta.Substring(0,1)) Then jogador.Vitorias+=1
+            Dim posicao As Integer=0
+            Dim lugar As Integer=0
+            Dim anterior As Integer=-1
+            For Each item In lista.OrderByDescending(Function(x) x.n)
+                posicao+=1
+                If item.n<>anterior Then lugar=posicao
+                If lugar>3 Then Exit For
+                anterior=item.n
+                item.rank=lugar
+                item.total=soma
+                s.Podio.Add(item)
+                If lugar=1 Then
+                    s.Topo.Add(New ResultadoRD With {.name=If(g="*","",tituloGrupo & " · ") & item.name,.n=item.n})
+                    If vencedores.Add(item.id) AndAlso "ACD".Contains(s.Carta.Substring(0,1)) Then
+                        Dim vencedor=s.Pessoas.Find(Function(p) p.Id=item.id)
+                        vencedor.Vitorias+=1
+                    End If
                 End If
             Next
         Next
@@ -369,6 +396,19 @@ Public Class SalaApi
         If s.Semi AndAlso s.Fase="vote" AndAlso instante>=s.Fim AndAlso (op="read" OrElse proj) Then
             Revelar(s)
             GravarRonda(cn,tx,numero,s,"show")
+        ElseIf op="reply" OrElse op="finishReply" Then
+            If s.Fase<>"result" OrElse Campo("round")<>s.Ronda Then Throw New Aviso("A ronda já mudou.")
+            Dim indicado=Campo("id")
+            If op="reply" Then
+                If Not gestor OrElse (s.Orador<>"" AndAlso instante<s.Fim) OrElse s.Ouvidos.Contains(indicado) OrElse Not s.Podio.Exists(Function(x) x.rank=1 AndAlso x.id=indicado) Then Throw New Aviso("Direito de resposta indisponível.")
+                s.Orador=indicado
+                s.Ouvidos.Add(indicado)
+                s.Fim=instante+30000L
+            Else
+                If s.Orador="" OrElse indicado<>s.Orador OrElse instante>=s.Fim OrElse (Not gestor AndAlso (pessoa Is Nothing OrElse pessoa.Id<>s.Orador)) Then Throw New Aviso("Resposta indisponível.")
+                s.Orador=""
+                s.Fim=instante
+            End If
         ElseIf op="partner" Then
             Dim destino=Campo("id")
             If pessoa Is Nothing OrElse s.Fase<>"lobby" OrElse (destino<>"" AndAlso (pessoa.Id=destino OrElse Not s.Pessoas.Exists(Function(p) p.Id=destino))) Then Throw New Aviso("Par indisponível.")
@@ -400,6 +440,7 @@ Public Class SalaApi
             s.Votaram.Add(pessoa.Id)
         ElseIf op<>"read" AndAlso op<>"join" AndAlso Not proj Then
             If Not gestor Then Throw New Aviso("Apenas o apresentador pode fazer isso.")
+            If s.Fase="result" AndAlso s.Orador<>"" AndAlso instante<s.Fim Then Throw New Aviso("Termina primeiro o direito de resposta.")
             Dim sorteio=(op="draw")
             If sorteio Then op="start"
             If op="skip" Then
@@ -425,6 +466,9 @@ Public Class SalaApi
                     s.LeitorId=""
                     s.Passaram.Clear()
                     s.Topo.Clear()
+                    s.Orador=""
+                    s.Podio.Clear()
+                    s.Ouvidos.Clear()
                     s.Votaram.Clear()
                     s.Pontos.Clear()
                     s.Dupla=False
@@ -499,7 +543,14 @@ Public Class SalaApi
             Next
             End If
         End If
-        Return New With {.large=s.Grande,.members=membros,.chosen=If(pessoa Is Nothing,"",pessoa.ParId),.paired=If(parceiro Is Nothing,"",parceiro.Nome),.pairs=totalPares,.score=saldo,
+        Dim fala=s.Fase="result" AndAlso s.Orador<>"" AndAlso instante<s.Fim
+        Dim resultados=s.Fase="result" AndAlso Not s.Carta.StartsWith("F")
+        Dim nomeOrador As String=""
+        If fala Then nomeOrador=s.Pessoas.Find(Function(p) p.Id=s.Orador).Nome
+        Return New With {.podium=s.Podio,.replied=If(gestor,s.Ouvidos,New List(Of String)()),
+            .speaker=nomeOrador,.speakerId=If(fala,s.Orador,""),.myReply=(fala AndAlso pessoa IsNot Nothing AndAlso pessoa.Id=s.Orador),
+            .validVotes=If(resultados,s.Pontos.Values.Sum(),0),.eligibleCount=If(resultados,s.Pessoas.FindAll(Function(p) PodeVotar(s,p)).Count,0),
+            .large=s.Grande,.members=membros,.chosen=If(pessoa Is Nothing,"",pessoa.ParId),.paired=If(parceiro Is Nothing,"",parceiro.Nome),.pairs=totalPares,.score=saldo,
             .hit=(s.Fase="result" AndAlso s.Carta.StartsWith("F") AndAlso parceiro IsNot Nothing AndAlso Acertou(s,pessoa)),.title=s.Titulo,.prompt=If(ocultar,"",s.Texto),.[lock]=s.Fechada,.phase=If(leitura,"reading",s.Fase),.card=If(ocultar,"",s.Carta),.round=s.Ronda,
             .[auto]=s.Semi,.reader=If(leitura AndAlso escolhido IsNot Nothing,escolhido.Nome,""),.mine=minhaVez,
             .compare=s.Dupla,.[left]=Math.Max(0L,s.Fim-instante-If(leitura,s.Duracao,0L)),.top=s.Topo,.roster=lista,.options=escolhas,

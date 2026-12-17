@@ -64,3 +64,9 @@ Em A, C e D quem soma duas vitórias nesses baralhos deixa de ser candidato ness
 ## Créditos
 
 O gerador QR em docs/qr.js foi adaptado para o navegador a partir de vendor/QRCode de qrcode-terminal. Inclui os avisos de Kazuhiko Arase e a licença da distribuição em docs/LICENSE-QR.txt.
+
+## Pódio e direito de resposta
+
+Nos baralhos A a E, o pódio mostra os três primeiros lugares e todos os empatados. Se dois jogadores partilharem o primeiro lugar, o seguinte fica em terceiro. As percentagens usam todos os votos válidos do respetivo grupo. A contagem distingue quem passou de quem não respondeu. A comparação em C mostra dois pódios.
+
+Em cada ronda, o moderador pode dar 30 segundos a cada vencedor, uma vez por pessoa. A resposta é falada na sala. O jogo não grava áudio. Quem recebe a palavra pode passar ou terminar no telemóvel. O moderador também pode terminar. Quando o tempo acaba, a aplicação volta ao pódio e aguarda a próxima ronda. O baralho F conserva a pontuação das duplas.

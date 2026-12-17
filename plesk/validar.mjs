@@ -23,6 +23,17 @@ for (const [page,host] of [['s1234#palco',true],['s1234',false],['t1234',false]]
  await new Promise(resolve=>setImmediate(resolve))
  if(msg.textContent)throw Error(msg.textContent);assert.match(root.innerHTML,/Texto alterado em SQL/)
  assert.equal(root.innerHTML.includes('F40'),host)
+ const result={phase:'result',title:'Sala',card:'B01',prompt:'Pergunta?',votes:6,validVotes:5,eligibleCount:8,top:[],podium:[{rank:1,label:'',name:'A & B',id:'abc',total:5,n:3}],replied:[]}
+ context.state=result
+ vm.runInContext('render(state)',context)
+ assert.match(root.innerHTML,/A &amp; B/)
+ assert.match(root.innerHTML,/60%/)
+ assert.match(root.innerHTML,/1 abstenção · 2 sem resposta/)
+ assert.equal(root.innerHTML.includes('reply:abc'),host)
+ Object.assign(result,{speaker:'A & B',speakerId:'abc',myReply:page==='s1234'})
+ vm.runInContext('render(state)',context)
+ assert.match(root.innerHTML,/DIREITO DE RESPOSTA/)
+ assert.equal(root.innerHTML.includes('finishReply:abc'),!page.startsWith('t'))
  assert.equal(vm.runInContext('invite()',context),base+'/s1234')
 }
 console.log('OK: 240 perguntas únicas, seis baralhos, três interfaces, QR e prioridade do texto SQL com API simulada.')

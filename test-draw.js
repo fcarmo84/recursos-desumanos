@@ -62,3 +62,44 @@ for(const n of [6,10,90]){
  assert.equal(act('read',keys[2]).score,0)
  console.log('OK',n,'participantes, 40 rondas, leitura, tempos, votos, salto e dupla.')
 }
+{
+ let now=1000,s=initial('Pódio','host')
+ function act(op,key='host',data={}){
+  const copy=structuredClone(s)
+  const r=game(copy,{op,key,round:s.round,...data},now,randomUUID)
+  s=copy
+  return r
+ }
+ const keys=Array.from({length:10},(_,i)=>act('join',null,{name:'P'+i}).token)
+ const id=i=>s.people[i].id
+ const vote=(i,j)=>act('vote',keys[i],{target:j===null?'':id(j)})
+ act('start','host',{card:'B01'})
+ ;[1,0,0,0,1,2,3,null].forEach((j,i)=>vote(i,j))
+ assert.deepEqual(act('read',keys[1]).podium,[])
+ const r=act('show')
+ assert.deepEqual(r.podium.map(p=>[p.rank,p.n,p.total]),[[1,3,7],[2,2,7],[3,1,7],[3,1,7]])
+ assert.deepEqual([r.eligibleCount,r.validVotes,r.votes],[10,7,8])
+ const reply=i=>act('reply','host',{id:id(i)})
+ assert.throws(()=>reply(1))
+ assert.throws(()=>act('reply',keys[0],{id:id(0)}))
+ assert.equal(reply(0).left,30000)
+ assert.equal(act('read',keys[0]).myReply,true)
+ assert.throws(()=>act('finishReply',keys[1],{id:id(0)}))
+ assert.throws(()=>act('draw'))
+ assert.equal(act('finishReply',keys[0],{id:id(0)}).speaker,'')
+ assert.throws(()=>reply(0))
+ act('start','host',{card:'B02'})
+ vote(0,1);vote(1,0);vote(2,0);vote(3,1);vote(4,3)
+ assert.deepEqual(act('show').podium.map(x=>x.rank),[1,1,3])
+ reply(0);assert.throws(()=>reply(1));now+=30000
+ assert.equal(act('read').speaker,'')
+ assert.equal(reply(1).speaker,'P1')
+ act('finishReply','host',{id:id(1)})
+ act('start','host',{card:'B03'});vote(0,null)
+ assert.deepEqual(act('show').podium,[]);assert.throws(()=>reply(0))
+ act('lobby');act('group','host',{id:id(9)})
+ act('start','host',{card:'C06',compare:true});vote(9,1);vote(0,2);vote(1,2);vote(2,3)
+ assert.deepEqual(act('show').podium.map(x=>[x.label,x.rank,x.total]),[['Equipa',1,3],['Equipa',2,3],['Acompanhantes',1,1]])
+ assert.equal(s.people[3].wins,0)
+ console.log('OK: pódios, empates, grupos, abstenções, permissões e fim da resposta.')
+}
