@@ -34,20 +34,24 @@ Extrai o ZIP no teu computador. No PowerShell local, na pasta extraída, executa
 - RD_CODIGO deve ser um código aleatório privado de pelo menos 16 caracteres. Este código permite criar salas e não é o número público do convite.
 - Em XML, escreve &amp; em vez de um & literal e &quot; em vez de aspas dentro de um atributo. Nunca publiques o ficheiro preenchido no repositório, em mensagens ou em pastas públicas.
 - Carrega apenas o CONTEÚDO da pasta site para a raiz do subdomínio. Web.config, Global.asax e Inicio.aspx devem ficar nesse nível. Mantém App_Code e App_Data com esses nomes. Não coloques instalar.sql ou teste.ps1 na raiz pública.
-- Em atualizações, mantém a configuração privada já existente. O ZIP contém apenas um modelo.
+- Em atualizações, mantém a configuração privada já existente. O ZIP contém apenas um modelo. Se já instalaste a versão de 240 perguntas, atualiza os ficheiros do site exceto App_Data. Não precisas de repetir o SQL. Atualiza a página nos telemóveis.
 
-## 4. Testar antes de imprimir
+## 4. Testar antes do encontro
 
-Abre https://jogos.p2025.pt/admin e cria uma sala. Para um ensaio automático a partir de um computador com PowerShell, executa .\teste.ps1 na pasta extraída. O teste pede o código sem o mostrar. Cria uma sala temporária, testa duas entradas, uma votação e o projetor e elimina os dados da sala de teste.
+Abre https://jogos.p2025.pt/admin e cria uma sala. Para um ensaio automático a partir de um computador com PowerShell, executa .\teste.ps1 na pasta extraída. O teste pede o código sem o mostrar. Cria uma sala temporária, testa duas entradas, votos, sorteio, tempos e duplas e elimina os dados da sala de teste.
 
 Testa também com dois telemóveis em redes distintas. Verifica se os endereços diretos funcionam ao atualizar a página. Um erro 404 em /s1234 quando /Inicio.aspx funciona aponta para a configuração de encaminhamento do IIS. Um erro 500 ao abrir o site requer consulta dos registos do Plesk, da versão do Framework e da configuração privada. Não atives erros detalhados para o público.
 
 ## 5. Jantar
 
-1. Cria a sala real com antecedência. Deixa o número vazio para gerar oito algarismos ou escolhe entre quatro e dez. O identificador público pode ser adivinhado. Prefere o automático.
-2. Guarda a ligação de gestão em Participantes e gestão → Guardar acesso privado. Essa ligação dá controlo total da sala. Não partilhes com os convidados.
-3. Imprime o convite. O QR aponta apenas para a sala, por exemplo https://jogos.p2025.pt/s1234 . A pessoa escreve só o nome. Se houver nomes repetidos, acrescenta uma inicial.
-4. Abre o projetor pelo botão próprio ou copia a ligação do projetor para outro computador. A primeira abertura usa uma chave de leitura no fragmento da ligação, separada do convite e da chave de gestão. O endereço /t1234 sozinho não autoriza um novo dispositivo.
-5. Cada participante entra como equipa. Marca os acompanhantes no painel de gestão e fecha as entradas. É possível reabri-las no intervalo.
-6. Escolhe uma das 240 perguntas. A votação dura 30 segundos, com opção de passar. O apresentador revela o resultado. O grupo C permite comparar equipa e acompanhantes. As duplas F jogam com placas físicas.
-7. Terminado o jantar, elimina a sala na gestão se não for necessária. Os participantes usam uma sessão por navegador. Não foram feitos testes de carga neste alojamento.
+Cria a sala antes ou no próprio encontro. Deixa o número vazio para gerar oito algarismos ou escolhe entre quatro e dez. O identificador público pode ser adivinhado. Prefere o automático.
+
+Guarda a ligação de gestão em Participantes e gestão → Guardar acesso privado. Essa ligação dá controlo total da sala. Não partilhes com os convidados.
+
+1. Partilha o convite por mensagem ou mostra o QR no telemóvel. Cada pessoa entra com o nome. Se também quiseres jogar, escolhe **Jogar também**, entra com o teu nome e volta a **Gerir a sala**. Ao lançares a ronda, regressas automaticamente ao jogo.
+2. **À mesa** é a opção inicial. Uma sala reúne todas as mesas, incluindo acompanhantes. Todos podem ler, votar ou passar. Não há voto no próprio nem limite de vitórias neste baralho. Só tens de marcar acompanhantes na gestão se usares as regras específicas de grupo.
+3. Toca em **Próxima ronda** para sortear uma pergunta inédita e uma pessoa. O sorteio percorre os participantes antes de repetir leitores. Só a pessoa sorteada vê a pergunta durante a leitura. Pode ler em voz alta e abrir a votação ou passar a vez. Se todos passarem, a votação abre na mesma.
+4. A leitura automática dura 15 segundos até 10 pessoas e 45 segundos a partir de 11. Podes escolher qualquer um destes tempos. A resposta dura 15, 30, 45 ou 60 segundos, inicialmente 30. A gestão permite trocar o leitor, abrir a votação, acrescentar 15 segundos à fase atual, fechar e revelar ou saltar a pergunta. Saltar cancela a pontuação e volta à espera. A pergunta fica fora dos sorteios seguintes.
+5. O resultado aparece em cada telemóvel quando o tempo terminar e a aplicação consultar a sala. Os empates são partilhados. A ronda seguinte só começa quando quiseres. Em escolha manual, usa **Fechar e revelar** no fim da votação.
+6. Para **A dois**, cada membro da dupla escolhe o nome do outro na sala de espera. A dupla fica confirmada quando ambos o fazem. Seleciona o baralho F na gestão. Cada um responde «Eu» ou «O meu par». Se os dois indicarem a mesma pessoa, a dupla ganha um ponto. Cada dupla vê o próprio total. A sala vê quantas acertaram.
+7. No fim, volta à sala de espera e elimina a sala na gestão se já não for necessária.

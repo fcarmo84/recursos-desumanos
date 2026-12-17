@@ -46,8 +46,9 @@ export class Room extends DurableObject{
   const s=JSON.parse(row.data)
   if(b.op==='delete'&&b.key===s.admin){save(null);return reply({deleted:true})}
   try{
+   const previous=s.phase
    const res=game(s,b,Date.now(),uuid)
-   if(b.op!=='read')save(s)
+   if(b.op!=='read'||previous!==s.phase)save(s)
    return reply(res)
   }catch(e){return reply({error:e.message})}
  }

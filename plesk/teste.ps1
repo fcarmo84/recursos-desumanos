@@ -42,7 +42,30 @@ $ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.ros
  $result=Invoke-RdTest @{op='show';room=$id;key=$hostKey}
  $screen=Invoke-RdTest @{op='project';room=$id;key=$lobby.displayKey}
  Assert-RdTest ($screen.top[0].name -eq 'Teste B' -and !$screen.displayKey -and !$screen.roster) 'Falhou a leitura do projetor.'
- Write-Host 'OK: sala, rotas, participantes, voto, duplicado, resultado e projetor.'
+ $draw=Invoke-RdTest @{op='draw';room=$id;key=$hostKey;deck='B';seconds='45';large=$true}
+ Assert-RdTest ($draw.phase -eq 'reading' -and !$draw.card -and $draw.reader -and $draw.left -eq 45000) 'Falhou o sorteio.'
+ $reader=if($draw.reader -eq 'Teste A'){$one.token}else{$two.token}
+ $private=Invoke-RdTest @{op='read';room=$id;key=$reader}
+ Assert-RdTest ($private.mine -and $private.prompt -and $private.card -ne 'B01') 'Falhou a leitura privada.'
+ $other=Invoke-RdTest @{op='pass';room=$id;key=$reader;round=$draw.round}
+ Assert-RdTest ($other.reader -ne $draw.reader -and !$other.card) 'Falhou a passagem de vez.'
+ $opened=Invoke-RdTest @{op='ready';room=$id;key=$hostKey;round=$draw.round}
+ Assert-RdTest ($opened.left -eq 45000 -and $opened.card -eq $private.card) 'Falhou o tempo de resposta.'
+ $plus=Invoke-RdTest @{op='extend';room=$id;key=$hostKey;round=$draw.round}
+ Assert-RdTest ($plus.left -gt 45000 -and $plus.phase -eq 'vote') 'Falhou o prolongamento.'
+ $back=Invoke-RdTest @{op='skip';room=$id;key=$hostKey;round=$draw.round}
+ Assert-RdTest ($back.phase -eq 'lobby') 'Falhou o salto.'
+ Invoke-RdTest @{op='partner';room=$id;key=$one.token;id=$lobby.roster[1].id}|Out-Null
+ Invoke-RdTest @{op='partner';room=$id;key=$two.token;id=$lobby.roster[0].id}|Out-Null
+ $pair=Invoke-RdTest @{op='draw';room=$id;key=$hostKey;deck='F'}
+ Invoke-RdTest @{op='ready';room=$id;key=$hostKey;round=$pair.round}|Out-Null
+ foreach($k in @($one.token,$two.token)){
+  Invoke-RdTest @{op='vote';room=$id;key=$k;round=$pair.round;target=$lobby.roster[0].id}|Out-Null
+ }
+ Invoke-RdTest @{op='show';room=$id;key=$hostKey}|Out-Null
+ $score=Invoke-RdTest @{op='read';room=$id;key=$two.token}
+ Assert-RdTest ($score.score -eq 1 -and $score.hit) 'Falhou a pontuacao da dupla.'
+ Write-Host 'OK: sala, votos, sorteio, tempos, salto e dupla.'
 }finally{
  Invoke-RdTest @{op='delete';room=$id;key=$hostKey}|Out-Null
 }

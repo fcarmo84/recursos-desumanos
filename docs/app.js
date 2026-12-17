@@ -21,10 +21,15 @@ function qr(str){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))path+='M'+x+' '+y+'h1v1h-1z'
  return '<svg aria-label="QR para entrar na sala" viewBox="-4 -4 '+(n+8)+' '+(n+8)+'" shape-rendering="crispEdges"><rect x="-4" y="-4" width="100%" height="100%" fill="white"/><path d="'+path+'"/></svg>'
 }
+function switcher(){
+ if(display||!room||!localStorage.getItem('rd:'+room+':admin'))return ''
+ return button(admin?'Jogar também':screen?.phase==='result'?'Gerir a sala · Próxima ronda':'Gerir a sala','switch','alt')
+}
 function landing(){
- root.innerHTML='<section id="hero"><label>JANTAR DE EMPRESA &nbsp; / &nbsp; '+(room?'SALA '+esc(room):'ORGANIZAÇÃO')+'</label><h1>'+(room?'Como te chamas?':'Quem é que foi?')+'</h1><form>'+(room?
+ root.innerHTML='<section id="hero"><label>RECURSOS DESUMANOS &nbsp; / &nbsp; '+(room?'SALA '+esc(room):'ORGANIZAÇÃO')+'</label><h1>'+(room?'Como te chamas?':'Quem é que foi?')+'</h1><form>'+(room?
  '<p>Usa o primeiro nome. Os outros participantes vão vê-lo nas votações. Podes sempre passar.</p><input id="name" maxlength="30" placeholder="O teu nome" autocomplete="given-name" required><button>Entrar na sala →</button>':
- '<p>Seis baralhos e uma sala para o jantar inteiro.</p><label>Nome do jantar<input id="title" maxlength="60" placeholder="Jantar da equipa" required></label><label>Número de sala (opcional)<input id="number" inputmode="numeric" pattern="[0-9]{4,10}" maxlength="10" placeholder="Automático · 8 algarismos"></label><label>Código privado de criação<input type="password" id="code" required></label><button>Criar sala e gerar QR →</button>')+'</form></section>'
+ '<p>Seis baralhos e uma sala para todos.</p><label>Nome do encontro<input id="title" maxlength="60" placeholder="Almoço ou jantar" required></label><label>Número de sala (opcional)<input id="number" inputmode="numeric" pattern="[0-9]{4,10}" maxlength="10" placeholder="Automático · 8 algarismos"></label><label>Código privado de criação<input type="password" id="code" required></label><button>Criar sala e gerar QR →</button>')+'</form></section>'
+ root.innerHTML+=switcher()
  root.querySelector('form').onsubmit=e=>{e.preventDefault();room?send('join',{name:$('name').value}):send('create',{title:$('title').value,code:$('code').value,number:$('number').value})}
 }
 async function send(op,extra={}){
@@ -39,6 +44,9 @@ async function send(op,extra={}){
   if(s.error){if(s.error==='Sessão inválida.'&&!admin&&!display){localStorage.removeItem(bucket);key=null;landing()}throw Error(s.error)}
   if(s.deleted){localStorage.removeItem(bucket);location.replace(base);return}
   if(op==='create'){location.assign(link(s.room)+'#host='+s.key);return}
+  if(admin&&['draw','start'].includes(op)&&localStorage.getItem('rd:'+room+':person')){
+   history.replaceState(null,'',invite());location.reload();return
+  }
   if(s.token){key=s.token;localStorage.setItem(bucket,key);delete s.token}
   if(op!=='read'||msg.dataset.net==='1'){msg.innerText='';msg.dataset.net='0'}
   deadline=Date.now()+s.left;screen=s
@@ -48,38 +56,64 @@ async function send(op,extra={}){
  }catch(e){msg.textContent=e.message;msg.dataset.net=op==='read'?'1':'0'}
  finally{busy=false}
 }
+let deck=localStorage.getItem('rd:deck:'+room)||'B'
+let seconds=localStorage.getItem('rd:seconds:'+room)||'30'
+let pace=localStorage.getItem('rd:pace:'+room)||'auto'
 function pick(){
- return '<label>ESCOLHER CARTA<select id="pick">'+Object.entries(questions).map(([id,t])=>'<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(id)+' · '+esc(t)+'</option>').join('')+'</select></label><p id="preview"></p><label id="compareBox" hidden><input style="width:auto;display:inline" type="checkbox" id="compare"> Comparar equipa e acompanhantes</label>'+button('Lançar pergunta','start')
+ const timing='<label>LEITURA<select id="pace">'+[['auto','Automática · '+(screen.count>10?'45':'15')+' s'],['long','Levantar e ler para todos · 45 s'],['short','Leitura rápida · 15 s']].map(([v,t])=>'<option value="'+v+'" '+(v===pace?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
+ const decks={ABCD:'Misturar A a D',A:'A · No trabalho',B:'B · À mesa · Todos juntos',C:'C · Lá em casa',D:'D · Convidados',E:'E · Brinde final',F:'F · A dois'}
+ const voting='<label>TEMPO DE RESPOSTA<select id="seconds">'+['15','30','45','60'].map(v=>'<option value="'+v+'" '+(v===seconds?'selected':'')+'>'+v+' segundos</option>').join('')+'</select></label>'
+ const draw='<section class="draw"><label>SEMIAUTOMÁTICO<select id="deck">'+Object.entries(decks).map(([v,t])=>'<option value="'+v+'" '+(v===deck?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+timing+voting+button('Próxima ronda →','draw')+'<small>Uma pessoa lê para toda a sala. Todos veem a mesma pergunta no telemóvel.</small></section>'
+ return draw+'<details id="manual"><summary>Escolha manual</summary><label>ESCOLHER CARTA<select id="pick">'+Object.entries(questions).map(([id,t])=>'<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(id)+' · '+esc(t)+'</option>').join('')+'</select></label><p id="preview"></p><label id="compareBox" hidden><input style="width:auto;display:inline" type="checkbox" id="compare"> Comparar equipa e acompanhantes</label>'+button('Lançar pergunta','start')+'</details>'
 }
 function render(s){
  const name=esc(s.title),c=s.card
+ if(s.phase==='reading'){
+  let card='<small>'+name+' · SORTEIO</small><section class="reading"><label>'+(s.mine?'É A TUA VEZ DE LER':'VAI LER A PERGUNTA')+'</label><h1><span>'+esc(s.reader)+'</span></h1>'
+  if(s.large)card+=s.mine?'<p>Levanta-te, se puderes, e lê em voz alta para toda a sala.</p>':'<p>Vamos ouvir a pergunta. Todas as mesas jogam juntas.</p>'
+  card+=s.mine?'<h2>'+esc(s.prompt||questions[c])+'</h2>':'<p>A pergunta aparece para todos quando abrir a votação.</p>'
+  card+='<div id="count" role="timer"></div></section>'
+  if(s.mine||admin)card+=button(s.mine?'Já li · Abrir votação':'Abrir votação','ready')+button(s.mine?'Passar a vez':'Sortear outra pessoa','pass','alt')
+  if(admin)card+=button('+15 s para ler','extend','alt')+button('Saltar pergunta','skip','alt')
+  root.innerHTML=card+switcher();return
+ }
  if(display){
   const info='<small>'+name+' · Sala '+esc(room)+' · '+s.count+' participantes</small>'
   root.innerHTML=info+(s.phase==='lobby'?'<div class="ticket"><h2>Entra no jogo</h2>'+qr(invite())+'<b>'+esc(invite())+'</b></div>':
     '<label>'+c+' · '+(s.compare?'Duas perspetivas':rules[c[0]])+'</label><h1>'+esc(s.prompt||questions[c])+'</h1>'+
-    (s.phase==='vote'?'<div id="count"></div>':s.phase==='pair'?'<h2>EU ou O MEU PAR?</h2>':'<h1><span>'+(s.top.map(t=>esc(t.name)+' · '+t.n).join('<br>')||'Sem votos')+'</span></h1>'))
+    (s.phase==='vote'?'<div id="count"></div>':'<h1><span>'+(s.top.map(t=>esc(t.name)+' · '+t.n).join('<br>')||'Sem votos')+'</span></h1>'))
   return
  }
  let html='<small class="hide">'+name+' &nbsp; / &nbsp; '+s.count+' participantes'+(admin?'':' · '+esc(s.who)+' · '+(s.group==='T'?'Equipa':'Acompanhante'))+'</small>'
  if(s.phase==='lobby'){
-  if(!admin)html+='<h1>Já estás na sala!</h1><p>A pergunta aparece aqui quando o jogo começar. Se o grupo estiver errado, avisa a organização.</p>'
-  else html+='<div class="split"><div class="hide"><h1>Sala de espera</h1>'+pick()+(iis?button('Abrir projetor','display','alt')+button('Copiar ligação do projetor','viewer','alt'):'')+button(s.lock?'Reabrir entradas':'Fechar entradas','lock','alt')+
+  if(!admin){
+   html+='<h1>Já estás na sala!</h1><p>A pergunta aparece aqui quando o jogo começar.</p><details id="duo"><summary>'+(s.paired?'Dupla com '+esc(s.paired):'Formar dupla · opcional')+'</summary><p>Para jogar «A dois», escolham o nome um do outro.</p><select aria-label="O meu par" id="partner"><option value="">Sem par</option>'+(s.members||[]).sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(p=>'<option value="'+esc(p.id)+'" '+(p.id===s.chosen?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select><p>'+(s.paired?'Dupla confirmada.':s.chosen?'Falta a outra pessoa escolher o teu nome.':'')+'</p></details>'
+  }
+  else html+='<div class="split"><div class="hide"><h1>Sala de espera</h1>'+button('Partilhar convite','share')+button('Copiar ligação','copy','alt')+switcher()+'<p>'+s.count+' participantes · '+s.pairs+' duplas</p>'+pick()+button(s.lock?'Reabrir entradas':'Fechar entradas','lock','alt')+
    '<details id="settings"><summary>Participantes e gestão</summary><p>Todos entram como equipa. Toca no grupo para o mudar.</p>'+s.roster.map(p=>'<div class="row name"><b>'+esc(p.name)+'</b>'+button(p.group==='T'?'Equipa':'Acompanhante','group:'+p.id)+button('Retirar','remove:'+p.id,'alt')+'</div>').join('')+button('Guardar acesso privado','backup','alt')+button('Eliminar sala e dados','delete','alt')+'</details></div>'+
-   '<div class="ticket"><strong>RECURSOS<br>DESUMANOS</strong><h2>'+name+'</h2><b>Sala '+esc(room)+'</b>'+qr(invite())+'Lê o QR e escreve o teu nome.<small>'+esc(invite())+'</small>'+button('Imprimir convite','print')+button('Copiar convite','copy','alt')+'</div></div>'
+   '<div class="ticket"><strong>RECURSOS<br>DESUMANOS</strong><h2>'+name+'</h2><b>Sala '+esc(room)+'</b>'+qr(invite())+'Lê o QR e escreve o teu nome.<small>'+esc(invite())+'</small>'+'</div></div>'
  }else{
   html+='<label>'+c+' / '+(s.compare?'Lá em casa · Os dois grupos votam na equipa':rules[c[0]])+'</label><h1>'+esc(s.prompt||questions[c])+'</h1>'
   if(s.phase==='vote'){
    html+='<div id="count"></div>'
-   if(admin)html+=button('Fechar e revelar','show')
-   else if(s.options)html+='<div id="choices"><input placeholder="Procurar nome" id="filter">'+button('Passar','vote:','alt')+'<div class="vote">'+s.options.sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(p=>button(p.name,'vote:'+p.id)).join('')+'</div></div>'
+   if(admin)html+=button('Fechar e revelar','show')+button('+15 s para votar','extend','alt')+button('Saltar pergunta','skip','alt')
+   else if(c[0]==='F'&&!s.paired)html+='<p>Esta ronda é para duplas. Podes formar uma na sala de espera.</p>'
+   else if(s.options)html+='<div id="choices">'+(c[0]==='F'?'<p>Quem dos dois? Escolhe sem mostrar ao teu par.</p>':'<input placeholder="Procurar nome" id="filter">')+button('Passar','vote:','alt')+'<div class="vote">'+s.options.sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(p=>button(p.name,'vote:'+p.id)).join('')+'</div></div>'
    else html+='<p>'+(s.voted?'Resposta registada.':'Aguarda a revelação.')+'</p>'
   }
-  if(s.phase==='result')html+='<label>ESCOLHA DA SALA</label><h1><span>'+(s.top.map(t=>esc(t.name)+' · '+t.n).join('<br>')||'Sem votos')+'</span></h1>'
-  if(s.phase==='pair')html+='<h2>De costas voltadas, levantem as placas ao sinal.</h2><p>EU + O MEU PAR vale um ponto. A organização aponta a pontuação das duplas.</p>'
-  if(admin)html+=(s.phase!=='vote'?pick():'')+button('Voltar à sala de espera','lobby','alt')
+  if(s.phase==='result')html+='<label>'+(c[0]==='F'?'A DOIS':'ESCOLHA DA SALA')+'</label><h1><span>'+(s.top.map(t=>esc(t.name)+' · '+t.n).join('<br>')||'Sem votos')+'</span></h1>'
+  if(s.phase==='result'&&c[0]==='F'&&s.paired)html+='<h2>'+(s.hit?'Em sintonia! +1 ponto':'Sem ponto desta vez.')+'</h2><p>Dupla com '+esc(s.paired)+' · Total de pontos da dupla · '+s.score+'</p>'
+  if(admin&&s.phase!=='vote')html+=pick()+button('Voltar à sala de espera','lobby','alt')
  }
- const open=$('settings')?.open
- root.innerHTML=html
+ const open=$('settings')?.open,manual=$('manual')?.open
+ const duo=$('duo')?.open
+ root.innerHTML=html+(admin&&s.phase==='lobby'?'':switcher())
+ if(duo&&$('duo'))$('duo').open=true
+ if($('partner'))$('partner').onchange=e=>send('partner',{id:e.target.value})
+ if($('seconds'))$('seconds').onchange=e=>{seconds=e.target.value;localStorage.setItem('rd:seconds:'+room,seconds)}
+ if($('pace'))$('pace').onchange=e=>{pace=e.target.value;localStorage.setItem('rd:pace:'+room,pace)}
+ if($('deck'))$('deck').onchange=e=>{deck=e.target.value;localStorage.setItem('rd:deck:'+room,deck)}
+ if(manual&&$('manual'))$('manual').open=true
  if(open&&$('settings'))$('settings').open=true
  if($('pick')){$('compare').checked=compare;$('compare').onchange=e=>compare=e.target.checked;const show=()=>{selected=$('pick').value;$('compareBox').hidden=selected[0]!=='C';$('preview').textContent=rules[selected[0]]+' — '+questions[selected]};$('pick').onchange=show;show()}
  if($('filter'))$('filter').oninput=e=>root.querySelectorAll('.vote button').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(e.target.value.toLowerCase()))
@@ -87,17 +121,16 @@ function render(s){
 function tick(){
  if(!$('count'))return
  let n=Math.max(0,Math.ceil((deadline-Date.now())/1000))
- $('count').textContent=(n?n+' s':'Tempo esgotado')+' · '+screen.votes+' respostas'
- if($('choices')&&!n)$('choices').hidden=true
+ $('count').textContent=(n?n+' s':'Tempo esgotado')+(screen.phase==='reading'?' · Leitura':' · '+screen.votes+' respostas')
+ if($('choices'))$('choices').hidden=!n
 }
 root.onclick=async e=>{
  const act=e.target.dataset.act;if(!act)return
  const [op,id]=act.split(':')
- if(op==='print'){if(['localhost','127.0.0.1'].includes(location.hostname))return alert('Abre o endereço IP da rede indicado na consola antes de imprimir.');return window.print()}
- if(op==='display'||op==='viewer'){
-  const dest=base+'t'+room+'#view='+screen.displayKey
-  if(op==='display')window.open(dest,'_blank','noopener')
-  else try{await navigator.clipboard.writeText(dest);msg.textContent='Ligação do projetor copiada.'}catch{prompt('Copia para o projetor',dest)}
+ if(op==='switch'){history.replaceState(null,'',invite()+(admin?'':'#palco'));location.reload();return}
+ if(op==='share'){
+  if(navigator.share){try{await navigator.share({title:'Recursos Desumanos',url:invite()})}catch(err){if(err.name!=='AbortError')prompt('Copia esta ligação',invite())}}
+  else prompt('Copia esta ligação',invite())
   return
  }
  if(op==='copy'||op==='backup'){
@@ -107,8 +140,8 @@ root.onclick=async e=>{
   return
  }
  if(['delete','remove'].includes(op)&&!confirm(op==='delete'?'Eliminar definitivamente a sala e os dados?':'Retirar esta pessoa?'))return
- if(op==='lobby'&&screen.phase==='vote'&&!confirm('Cancelar a votação em curso?'))return
- send(op,{id,target:id,card:selected,compare,round:screen?.round})
+ if(op==='skip'&&!confirm('Descartar esta pergunta e os votos e voltar à sala de espera?'))return
+ send(op,{id,deck,seconds,large:pace==='auto'?undefined:pace==='long',target:id,card:selected,compare,round:screen?.round})
 }
 async function boot(){
  if(iis&&admin){
@@ -122,7 +155,14 @@ async function boot(){
  }
  if(display&&!key)msg.textContent='Abre a ligação do projetor fornecida pelo apresentador.'
 else if(!room||!key)landing();else send('read')
-setInterval(()=>{if(room&&key&&!document.hidden)send('read')},2300)
+let lastPoll=Date.now()
+setInterval(()=>{
+ const now=Date.now()
+ if(!room||!key||document.hidden||busy)return
+ const boundary=screen?.auto&&['reading','vote'].includes(screen.phase)&&now>=deadline
+ if(now-lastPoll>=(boundary?250:2100)){lastPoll=now;send('read')}
+},250)
+document.addEventListener?.('visibilitychange',()=>{if(!document.hidden&&room&&key&&!busy)send('read')})
 setInterval(tick,250)
 }
 boot()

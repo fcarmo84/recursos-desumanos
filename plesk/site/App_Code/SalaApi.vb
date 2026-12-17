@@ -19,6 +19,7 @@ Public Class JogadorRD
     Public Property Nome As String
     Public Property Chave As String
     Public Property Grupo As String = "T"
+    Public Property ParId As String = ""
     Public Property Vitorias As Integer
 End Class
 
@@ -36,10 +37,18 @@ Public Class EstadoRD
     Public Property Carta As String = ""
     Public Property Texto As String = ""
     Public Property Ronda As String = ""
+    Public Property Duracao As Long = 30000L
+    Public Property Grande As Boolean
+    Public Property Semi As Boolean
+    Public Property LeitorId As String = ""
+    Public Property Lidas As New List(Of String)()
+    Public Property Leitores As New List(Of String)()
+    Public Property Passaram As New List(Of String)()
     Public Property Fim As Long
     Public Property Dupla As Boolean
     Public Property Pessoas As New List(Of JogadorRD)()
     Public Property Votaram As New List(Of String)()
+    Public Property Sintonia As New Dictionary(Of String, Integer)()
     Public Property Pontos As New Dictionary(Of String, Integer)()
     Public Property Topo As New List(Of ResultadoRD)()
 End Class
@@ -189,7 +198,8 @@ Public Class SalaApi
                 End Using
             End If
             Using tx = cn.BeginTransaction()
-                Dim modo = If(op="read" OrElse op="project",""," WITH (UPDLOCK,HOLDLOCK)")
+                Dim escrever = (op<>"read" AndAlso op<>"project")
+                Dim modo = " WITH (UPDLOCK,HOLDLOCK)"
                 Using cmd As New SqlCommand("SELECT Estado FROM dbo.RD_Salas" & modo & " WHERE Numero=@n",cn,tx)
                     cmd.Parameters.Add("@n", SqlDbType.VarChar,10).Value = numero
                     Dim raw = cmd.ExecuteScalar()
@@ -211,11 +221,13 @@ Public Class SalaApi
                             s=Nothing
                             resposta=New With {.deleted=True}
                         Else
+                            Dim anterior=s.Fase
                             resposta=Jogar(s,op,cn,tx,numero)
+                            If s.Fase<>anterior Then escrever=True
                         End If
                         cmd.CommandText="UPDATE dbo.RD_Salas SET Estado=@s,AlteradaUtc=SYSUTCDATETIME() WHERE Numero=@n"
                     End If
-                    If modo<>"" Then
+                    If escrever Then
                         cmd.Parameters.Add("@s",SqlDbType.NVarChar,-1).Value=If(s Is Nothing,DirectCast(DBNull.Value,Object),DirectCast(json.Serialize(s),Object))
                         cmd.ExecuteNonQuery()
                     End If
@@ -226,8 +238,22 @@ Public Class SalaApi
         End Using
     End Function
 
+    Private Shared Function ParDe(s As EstadoRD,p As JogadorRD) As JogadorRD
+        If p Is Nothing OrElse String.IsNullOrEmpty(p.ParId) Then Return Nothing
+        Return s.Pessoas.Find(Function(t) t.Id=p.ParId AndAlso t.ParId=p.Id)
+    End Function
+
+    Private Shared Function ParChave(p As JogadorRD) As String
+        Return If(String.CompareOrdinal(p.Id,p.ParId)<0,p.Id & "-" & p.ParId,p.ParId & "-" & p.Id)
+    End Function
+
+    Private Shared Function Acertou(s As EstadoRD,p As JogadorRD) As Boolean
+        Return (s.Pontos.ContainsKey("*" & p.Id) AndAlso s.Pontos("*" & p.Id)=2) OrElse (s.Pontos.ContainsKey("*" & p.ParId) AndAlso s.Pontos("*" & p.ParId)=2)
+    End Function
+
     Private Shared Function PodeVotar(s As EstadoRD, p As JogadorRD) As Boolean
         If p Is Nothing Then Return False
+        If s.Carta.StartsWith("F") Then Return ParDe(s,p) IsNot Nothing
         If s.Carta.StartsWith("A") Then Return p.Grupo="T"
         If s.Carta.StartsWith("C") AndAlso Not s.Dupla Then Return p.Grupo="C"
         Return True
@@ -236,13 +262,28 @@ Public Class SalaApi
     Private Shared Function Candidato(s As EstadoRD,p As JogadorRD) As Boolean
         If p Is Nothing OrElse s.Carta="" Then Return False
         Dim cat = s.Carta.Substring(0,1)
-        If "ABCD".Contains(cat) AndAlso p.Vitorias>=2 Then Return False
+        If "ACD".Contains(cat) AndAlso p.Vitorias>=2 Then Return False
         If cat="A" OrElse cat="C" Then Return p.Grupo="T"
         If cat="D" Then Return p.Grupo="C"
         Return True
     End Function
 
     Private Shared Sub Revelar(s As EstadoRD)
+        If s.Carta.StartsWith("F") Then
+            Dim acertos As Integer=0
+            For Each participante In s.Pessoas
+                If ParDe(s,participante) IsNot Nothing AndAlso String.CompareOrdinal(participante.Id,participante.ParId)<0 AndAlso Acertou(s,participante) Then
+                    Dim codigo=ParChave(participante)
+                    Dim pontos As Integer
+                    s.Sintonia.TryGetValue(codigo,pontos)
+                    s.Sintonia(codigo)=pontos+1
+                    acertos+=1
+                End If
+            Next
+            s.Topo.Add(New ResultadoRD With {.name="Duplas em sintonia",.n=acertos})
+            s.Fase="result"
+            Return
+        End If
         Dim vencedores As New HashSet(Of String)()
         Dim grupos As String() = If(s.Dupla,New String() {"T","C"},New String() {"*"})
         For Each g As String In grupos
@@ -257,12 +298,54 @@ Public Class SalaApi
                 Dim pontos As Integer
                 If s.Pontos.TryGetValue(g & jogador.Id,pontos) AndAlso pontos=maior Then
                     s.Topo.Add(New ResultadoRD With {.name=etiqueta & jogador.Nome,.n=maior})
-                    If vencedores.Add(jogador.Id) AndAlso Not s.Carta.StartsWith("E") Then jogador.Vitorias+=1
+                    If vencedores.Add(jogador.Id) AndAlso "ACD".Contains(s.Carta.Substring(0,1)) Then jogador.Vitorias+=1
                 End If
             Next
         Next
         s.Fase="result"
     End Sub
+
+    Private Shared Function IndiceSorteado(tamanho As Integer) As Integer
+        Return Convert.ToInt32(ChaveNova().Substring(0,7),16) Mod tamanho
+    End Function
+
+    Private Shared Sub SortearLeitor(s As EstadoRD, instante As Long)
+        Dim disponiveis=s.Pessoas.FindAll(Function(p) Not s.Passaram.Contains(p.Id))
+        If disponiveis.Count=0 Then
+            s.LeitorId=""
+            s.Fim=instante+s.Duracao
+            Return
+        End If
+        Dim novos=disponiveis.FindAll(Function(p) Not s.Leitores.Contains(p.Id))
+        If novos.Count=0 Then
+            s.Leitores=New List(Of String)(s.Passaram)
+            novos=disponiveis
+        End If
+        s.LeitorId=novos(IndiceSorteado(novos.Count)).Id
+        s.Leitores.Add(s.LeitorId)
+        s.Fim=instante+s.Duracao+If(s.Grande,45000L,15000L)
+    End Sub
+
+    Private Function SortearCarta(s As EstadoRD,cn As SqlConnection,tx As SqlTransaction) As String
+        Dim filtro=Campo("deck")
+        If Not Regex.IsMatch(filtro,"\A[A-F]\z") Then filtro="ABCD"
+        Dim validas As New List(Of String)()
+        For Each cat As Char In filtro
+            s.Carta=cat.ToString()
+            If s.Pessoas.Exists(Function(p) PodeVotar(s,p) AndAlso s.Pessoas.Exists(Function(t) t.Id<>p.Id AndAlso Candidato(s,t))) Then validas.Add(s.Carta)
+        Next
+        Dim opcoes As New List(Of String)()
+        Using cmd As New SqlCommand(CatalogoSql,cn,tx)
+            Using rd=cmd.ExecuteReader()
+                While rd.Read()
+                    Dim cod=rd.GetString(0)
+                    If validas.Contains(cod.Substring(0,1)) AndAlso Not s.Lidas.Contains(cod) Then opcoes.Add(cod)
+                End While
+            End Using
+        End Using
+        If opcoes.Count=0 Then Throw New Aviso("Sem cartas disponíveis. Revê os grupos ou muda de baralho.")
+        Return opcoes(IndiceSorteado(opcoes.Count))
+    End Function
 
     Private Function Jogar(s As EstadoRD,op As String,cn As SqlConnection,tx As SqlTransaction,numero As String) As Object
         Dim assinatura = Hash(Campo("key"))
@@ -282,13 +365,33 @@ Public Class SalaApi
             s.Pessoas.Add(pessoa)
         End If
         If Not gestor AndAlso Not proj AndAlso pessoa Is Nothing Then Throw New Aviso("Sessão inválida.")
-        If op="vote" Then
-            If s.Fase<>"vote" OrElse instante>=s.Fim OrElse Campo("round")<>s.Ronda OrElse Not PodeVotar(s,pessoa) OrElse s.Votaram.Contains(pessoa.Id) Then Throw New Aviso("Voto indisponível.")
+        Dim leitura = s.Semi AndAlso s.Fase="vote" AndAlso instante<s.Fim-s.Duracao
+        If s.Semi AndAlso s.Fase="vote" AndAlso instante>=s.Fim AndAlso (op="read" OrElse proj) Then
+            Revelar(s)
+            GravarRonda(cn,tx,numero,s,"show")
+        ElseIf op="partner" Then
+            Dim destino=Campo("id")
+            If pessoa Is Nothing OrElse s.Fase<>"lobby" OrElse (destino<>"" AndAlso (pessoa.Id=destino OrElse Not s.Pessoas.Exists(Function(p) p.Id=destino))) Then Throw New Aviso("Par indisponível.")
+            pessoa.ParId=destino
+        ElseIf op="pass" OrElse op="ready" Then
+            If Not leitura OrElse Campo("round")<>s.Ronda OrElse (Not gestor AndAlso (pessoa Is Nothing OrElse pessoa.Id<>s.LeitorId)) Then Throw New Aviso("A leitura já mudou.")
+            If op="pass" Then
+                s.Passaram.Add(s.LeitorId)
+                SortearLeitor(s,instante)
+            Else
+                s.Fim=instante+s.Duracao
+            End If
+        ElseIf op="vote" Then
+            If leitura OrElse s.Fase<>"vote" OrElse instante>=s.Fim OrElse Campo("round")<>s.Ronda OrElse Not PodeVotar(s,pessoa) OrElse s.Votaram.Contains(pessoa.Id) Then Throw New Aviso("Voto indisponível.")
             If Not body.ContainsKey("target") OrElse Not TypeOf body("target") Is String Then Throw New Aviso("Escolha inválida.")
             Dim alvo = Campo("target")
             If alvo<>"" Then
                 Dim candidatoVoto = s.Pessoas.Find(Function(p) p.Id=alvo)
-                If Not Candidato(s,candidatoVoto) OrElse alvo=pessoa.Id Then Throw New Aviso("Escolha inválida.")
+                If s.Carta.StartsWith("F") Then
+                    If alvo<>pessoa.Id AndAlso alvo<>pessoa.ParId Then Throw New Aviso("Escolha inválida.")
+                ElseIf Not Candidato(s,candidatoVoto) OrElse alvo=pessoa.Id Then
+                    Throw New Aviso("Escolha inválida.")
+                End If
                 Dim indice = If(s.Dupla,pessoa.Grupo,"*") & alvo
                 Dim total As Integer
                 s.Pontos.TryGetValue(indice,total)
@@ -297,9 +400,30 @@ Public Class SalaApi
             s.Votaram.Add(pessoa.Id)
         ElseIf op<>"read" AndAlso op<>"join" AndAlso Not proj Then
             If Not gestor Then Throw New Aviso("Apenas o apresentador pode fazer isso.")
+            Dim sorteio=(op="draw")
+            If sorteio Then op="start"
+            If op="skip" Then
+                If s.Fase<>"vote" OrElse Campo("round")<>s.Ronda OrElse (s.Semi AndAlso instante>=s.Fim) Then Throw New Aviso("Ronda terminada.")
+                op="lobby"
+            End If
             Select Case op
+                Case "extend"
+                    If s.Fase<>"vote" OrElse Campo("round")<>s.Ronda OrElse instante>=s.Fim Then Throw New Aviso("Ronda terminada.")
+                    If Not leitura Then s.Duracao+=15000L
+                    s.Fim+=15000L
                 Case "lobby","start"
                     If op="start" AndAlso s.Fase="vote" Then Throw New Aviso("Termina primeiro a votação.")
+                    If s.Carta<>"" AndAlso Not s.Lidas.Contains(s.Carta) Then s.Lidas.Add(s.Carta)
+                    Select Case Campo("seconds")
+                        Case "15","30","45","60"
+                            s.Duracao=CLng(Campo("seconds"))*1000L
+                        Case Else
+                            s.Duracao=30000L
+                    End Select
+                    s.Grande=If(body.ContainsKey("large"),Object.Equals(body("large"),True),s.Pessoas.Count>10)
+                    s.Semi=sorteio
+                    s.LeitorId=""
+                    s.Passaram.Clear()
                     s.Topo.Clear()
                     s.Votaram.Clear()
                     s.Pontos.Clear()
@@ -309,17 +433,20 @@ Public Class SalaApi
                     s.Fase="lobby"
                     s.Fim=0
                     If op="start" Then
-                        Dim carta=Campo("card")
+                        Dim carta=If(sorteio,SortearCarta(s,cn,tx),Campo("card"))
                         If Not Regex.IsMatch(carta,"\A[A-F][0-9]{2}\z") Then Throw New Aviso("Carta inválida.")
                         s.Carta=carta
                         s.Ronda=ChaveNova()
-                        s.Dupla=carta.StartsWith("C") AndAlso body.ContainsKey("compare") AndAlso Object.Equals(body("compare"),True)
-                        s.Fase=If(carta.StartsWith("F"),"pair","vote")
+                        If Not s.Lidas.Contains(carta) Then s.Lidas.Add(carta)
+                        s.Dupla=Not sorteio AndAlso carta.StartsWith("C") AndAlso body.ContainsKey("compare") AndAlso Object.Equals(body("compare"),True)
+                        s.Fase="vote"
+                        If carta.StartsWith("F") AndAlso Not s.Pessoas.Exists(Function(p) ParDe(s,p) IsNot Nothing) Then Throw New Aviso("Formem uma dupla na sala de espera.")
                         If s.Fase="vote" AndAlso Not s.Pessoas.Exists(Function(p) PodeVotar(s,p) AndAlso s.Pessoas.Exists(Function(t) t.Id<>p.Id AndAlso Candidato(s,t))) Then Throw New Aviso("Revê os grupos. Faltam votantes ou candidatos.")
-                        s.Fim=instante+30000
+                        s.Fim=instante+s.Duracao
+                        If sorteio Then SortearLeitor(s,instante)
                     End If
                 Case "show"
-                    If s.Fase<>"vote" Then Throw New Aviso("Não há votação em curso.")
+                    If leitura OrElse s.Fase<>"vote" Then Throw New Aviso("Não há votação em curso.")
                     Revelar(s)
                 Case "lock","group","remove"
                     If s.Fase<>"lobby" Then Throw New Aviso("Volta à sala de espera.")
@@ -339,6 +466,10 @@ Public Class SalaApi
             End Select
         End If
         If op="start" OrElse op="show" OrElse op="vote" OrElse op="lobby" Then GravarRonda(cn,tx,numero,s,op)
+        leitura=s.Semi AndAlso s.Fase="vote" AndAlso instante<s.Fim-s.Duracao
+        Dim escolhido=s.Pessoas.Find(Function(p) p.Id=s.LeitorId)
+        Dim minhaVez=leitura AndAlso pessoa IsNot Nothing AndAlso pessoa.Id=s.LeitorId
+        Dim ocultar=leitura AndAlso Not minhaVez
         Dim lista As New List(Of Object)()
         Dim escolhas As List(Of Object)=Nothing
         Dim votou = pessoa IsNot Nothing AndAlso s.Votaram.Contains(pessoa.Id)
@@ -347,14 +478,31 @@ Public Class SalaApi
                 lista.Add(New With {.id=membro.Id,.name=membro.Nome,.[group]=membro.Grupo})
             Next
         End If
-        If s.Fase="vote" AndAlso instante<s.Fim AndAlso Not votou AndAlso PodeVotar(s,pessoa) Then
+        Dim parceiro=ParDe(s,pessoa)
+        Dim membros As List(Of Object)=Nothing
+        Dim totalPares As Integer=0
+        Dim saldo As Integer=0
+        If parceiro IsNot Nothing Then s.Sintonia.TryGetValue(ParChave(pessoa),saldo)
+        If pessoa IsNot Nothing AndAlso s.Fase="lobby" Then membros=New List(Of Object)()
+        For Each registo In s.Pessoas
+            If membros IsNot Nothing AndAlso registo IsNot pessoa Then membros.Add(New With {.id=registo.Id,.name=registo.Nome})
+            If ParDe(s,registo) IsNot Nothing AndAlso String.CompareOrdinal(registo.Id,registo.ParId)<0 Then totalPares+=1
+        Next
+        If Not leitura AndAlso s.Fase="vote" AndAlso instante<s.Fim AndAlso Not votou AndAlso PodeVotar(s,pessoa) Then
             escolhas=New List(Of Object)()
+            If s.Carta.StartsWith("F") Then
+                escolhas.Add(New With {.id=pessoa.Id,.name="Eu"})
+                escolhas.Add(New With {.id=parceiro.Id,.name="O meu par · " & parceiro.Nome})
+            Else
             For Each membro In s.Pessoas
                 If membro IsNot pessoa AndAlso Candidato(s,membro) Then escolhas.Add(New With {.id=membro.Id,.name=membro.Nome})
             Next
+            End If
         End If
-        Return New With {.title=s.Titulo,.prompt=s.Texto,.[lock]=s.Fechada,.phase=s.Fase,.card=s.Carta,.round=s.Ronda,
-            .compare=s.Dupla,.[left]=Math.Max(0L,s.Fim-instante),.top=s.Topo,.roster=lista,.options=escolhas,
+        Return New With {.large=s.Grande,.members=membros,.chosen=If(pessoa Is Nothing,"",pessoa.ParId),.paired=If(parceiro Is Nothing,"",parceiro.Nome),.pairs=totalPares,.score=saldo,
+            .hit=(s.Fase="result" AndAlso s.Carta.StartsWith("F") AndAlso parceiro IsNot Nothing AndAlso Acertou(s,pessoa)),.title=s.Titulo,.prompt=If(ocultar,"",s.Texto),.[lock]=s.Fechada,.phase=If(leitura,"reading",s.Fase),.card=If(ocultar,"",s.Carta),.round=s.Ronda,
+            .[auto]=s.Semi,.reader=If(leitura AndAlso escolhido IsNot Nothing,escolhido.Nome,""),.mine=minhaVez,
+            .compare=s.Dupla,.[left]=Math.Max(0L,s.Fim-instante-If(leitura,s.Duracao,0L)),.top=s.Topo,.roster=lista,.options=escolhas,
             .count=s.Pessoas.Count,.votes=s.Votaram.Count,.voted=votou,.token=token,
             .who=If(pessoa Is Nothing,"",pessoa.Nome),.[group]=If(pessoa Is Nothing,"",pessoa.Grupo),
             .displayKey=If(gestor,s.Projetor,Nothing)}

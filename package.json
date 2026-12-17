@@ -1,1 +1,1 @@
-{"private":true,"type":"module","scripts":{"start":"node local.js","test":"node test.js"}}
+{"private":true,"type":"module","scripts":{"start":"node local.js","test":"node test.js && node test-draw.js && node plesk/validar.mjs"}}

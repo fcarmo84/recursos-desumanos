@@ -40,8 +40,9 @@ createServer(async(req,res)=>{
   const s=JSON.parse(fs.readFileSync(path))
   if(!s)return send({error:'Sala encerrada.'})
   if(b.op==='delete'&&b.key===s.admin){save(null);return send({deleted:true})}
+  const previous=s.phase
   const out=game(s,b,Date.now(),randomUUID)
-  if(b.op!=='read')save(s)
+  if(b.op!=='read'||previous!==s.phase)save(s)
   send(out)
  }catch(e){send({error:e.code?'Erro de ficheiro':e.message})}
 }).listen(port,'0.0.0.0',()=>console.log('Código privado de criação:',secret,'\nAbre o endereço da rede Wi-Fi no PC antes de imprimir o QR:\n',hosts.map(h=>'http://'+h+'/').join('\n')))
