@@ -109,6 +109,45 @@ Public Class SalaApi
         Return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
     End Function
 
+    Private etapaRD As String = "pedido"
+    Private criacaoValidada As Boolean = False
+
+    Private Function DiagnosticoRD(falha As Exception) As String
+        If Not criacaoValidada Then
+            If etapaRD="configuração" AndAlso TypeOf falha Is ConfigurationErrorsException Then Return "RD-CONFIG · Não foi possível ler a configuração da aplicação."
+            Return "Serviço indisponível. Confirma a configuração do servidor."
+        End If
+        Dim prefixo As String = "RD · " & etapaRD & " · "
+        Dim erroSql As SqlException = TryCast(falha,SqlException)
+        If erroSql Is Nothing Then
+            If etapaRD="configuração SQL" Then Return prefixo & "Confirma o formato de RD_SQL em privado.config."
+            Return prefixo & falha.GetType().Name
+        End If
+        Dim descricao As String = "Falha na operação SQL."
+        Select Case erroSql.Number
+            Case -2146893019
+                descricao="Certificado SQL sem cadeia de confiança reconhecida pelo servidor web."
+            Case -2146893022
+                descricao="Confirma o nome do servidor e o certificado SQL com o alojamento."
+            Case 18456,18452
+                descricao="Autenticação recusada. Confirma o utilizador SQL e o acesso à base."
+            Case 4060,4064,916
+                descricao="Confirma o nome da base e a associação do utilizador."
+            Case 229,262
+                descricao="Permissão SQL insuficiente para esta operação."
+            Case 208,207
+                descricao="Confirma a base selecionada e as tabelas e colunas do jogo."
+            Case 2,26,40,53,11001,10061
+                descricao="Confirma o endereço e a instância SQL a partir do alojamento."
+            Case -2,258
+                descricao="Tempo limite SQL excedido."
+            Case Else
+                Dim detalhe As String=erroSql.Message.ToLowerInvariant()
+                If detalhe.Contains("certific") OrElse detalhe.Contains("ssl provider") OrElse detalhe.Contains("tls") Then descricao="Verifica a negociação TLS e o certificado SQL com o alojamento."
+        End Select
+        Return prefixo & "SQL " & erroSql.Number.ToString() & " · " & descricao
+    End Function
+
     Public Sub ProcessRequest(ctx As HttpContext) Implements IHttpHandler.ProcessRequest
         Dim req = ctx.Request
         Dim res = ctx.Response
@@ -130,7 +169,7 @@ Public Class SalaApi
         Catch ex As Aviso
             res.Write(json.Serialize(New With {.[error]=ex.Message}))
         Catch ex As Exception
-            res.Write(json.Serialize(New With {.[error]="Serviço indisponível. Confirma a configuração do servidor."}))
+            res.Write(json.Serialize(New With {.[error]=DiagnosticoRD(ex)}))
         End Try
     End Sub
 
@@ -186,14 +225,19 @@ Public Class SalaApi
         Dim op = Campo("op")
         Dim numero = Campo("room")
         If op = "create" Then
+            etapaRD="configuração"
             Dim pin = ConfigurationManager.AppSettings("RD_CODIGO")
             If String.IsNullOrWhiteSpace(pin) OrElse pin.Length < 16 OrElse Campo("code") <> pin Then Throw New Aviso("Código de criação inválido.")
+            criacaoValidada=True
             numero = Campo("number")
             If numero = "" Then numero = (10000000 + (Convert.ToInt32(ChaveNova().Substring(0,7),16) Mod 90000000)).ToString()
         End If
         If op<>"catalog" AndAlso Not Regex.IsMatch(numero,"\A[0-9]{4,10}\z") Then Throw New Aviso("Usa entre 4 e 10 algarismos.")
+        etapaRD="configuração SQL"
         Using cn As New SqlConnection(ConfigurationManager.AppSettings("RD_SQL"))
+            etapaRD="ligação SQL"
             cn.Open()
+            etapaRD="catálogo"
             If op="catalog" Then Return Cartas(cn)
             If op="create" AndAlso ConfigurationManager.AppSettings("RD_INSTALAR")="1" Then
                 Using chk As New SqlCommand("SELECT COUNT(*) FROM sys.tables WHERE schema_id=SCHEMA_ID('dbo') AND name IN ('RD_Salas','RD_Categorias','RD_Perguntas','RD_Rondas')",cn)
@@ -211,16 +255,19 @@ Public Class SalaApi
                     End If
                 End Using
             End If
+            etapaRD="transação"
             Using tx = cn.BeginTransaction()
                 Dim escrever = (op<>"read" AndAlso op<>"project")
                 Dim modo = " WITH (UPDLOCK,HOLDLOCK)"
                 Using cmd As New SqlCommand("SELECT Estado FROM dbo.RD_Salas" & modo & " WHERE Numero=@n",cn,tx)
                     cmd.Parameters.Add("@n", SqlDbType.VarChar,10).Value = numero
+                    etapaRD="leitura de RD_Salas"
                     Dim raw = cmd.ExecuteScalar()
                     Dim s As EstadoRD = Nothing
                     Dim resposta As Object
                     If op="create" Then
                         If raw IsNot Nothing Then Throw New Aviso("Número já usado. Escolhe outro.")
+                        etapaRD="preparação da sala"
                         Dim segredo = ChaveNova()
                         Dim titulo = Campo("title").Trim()
                         If titulo.Length < 1 OrElse titulo.Length > 60 Then Throw New Aviso("Indica um título até 60 caracteres.")
@@ -245,9 +292,12 @@ Public Class SalaApi
                         cmd.CommandText="UPDATE dbo.RD_Salas SET Estado=@s,AlteradaUtc=SYSUTCDATETIME() WHERE Numero=@n"
                     End If
                     If escrever Then
+                        etapaRD="serialização da sala"
                         cmd.Parameters.Add("@s",SqlDbType.NVarChar,-1).Value=If(s Is Nothing,DirectCast(DBNull.Value,Object),DirectCast(json.Serialize(s),Object))
+                        etapaRD="gravação em RD_Salas"
                         cmd.ExecuteNonQuery()
                     End If
+                    etapaRD="confirmação SQL"
                     tx.Commit()
                     Return resposta
                 End Using
