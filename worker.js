@@ -39,7 +39,7 @@ export class Room extends DurableObject{
   if(b.op==='create'&&row)return reply({error:taken})
   if(b.op==='create'){
    const key=uuid()
-   save(initial(String(b.title||'Jantar da equipa').slice(0,60),key))
+   save(initial(String(b.title||'Jantar da equipa').slice(0,60),key,b.hostName,uuid))
    return reply({room:b.room,key})
   }
   if(!row||row.data==='null')return reply({error:'Sala inexistente ou encerrada.'})

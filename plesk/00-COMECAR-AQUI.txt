@@ -1,0 +1,74 @@
+RECURSOS DESUMANOS  |  Instalação no Plesk Windows
+jogos.p2025.pt  •  SQL Server 2019  •  240 perguntas
+
+Extrai o ZIP para uma pasta no PC. Abre o PowerShell nessa pasta.
+Só precisas deste pacote. O ficheiro LEIA-ME.md contém as regras e os detalhes técnicos.
+
+JÁ TENS A VERSÃO DE 240 PERGUNTAS INSTALADA?
+[ ] Guarda uma cópia do site e da base antes da atualização. Entre partidas, substitui
+    app.js, style.css, Inicio.aspx e App_Code/SalaApi.vb pelos da pasta site.
+    Preserva App_Data, sobretudo privado.config. Não repitas o SQL nem configurar.ps1.
+[ ] Continua no passo 5. Cria uma sala nova para escolher se o moderador também joga.
+
+INSTALAÇÃO NOVA
+
+1  |  Confirmar o alojamento
+[ ] No Plesk, confirma o subdomínio jogos.p2025.pt e a respetiva pasta raiz.
+    Usa uma pasta própria, sem alterar a raiz de p2025.pt.
+[ ] Ativa ASP.NET 4.x em modo integrado, .NET Framework 4.7.2 ou 4.8.
+    Confirma DNS, certificado e HTTPS para jogos.p2025.pt.
+[ ] Em Bases de dados, confirma os dados reais ou cria a base e o utilizador em falta.
+    Valores previstos pelo configurador
+    Servidor    .\MSSQLSERVER2019
+    Base        Jogosp2025
+    Utilizador  jogosp2025
+    Usa o nome de servidor indicado pelo alojamento e uma palavra-passe própria.
+    O código para criar salas é gerado à parte no passo 3.
+
+2  |  SQL Server — escolhe apenas uma via
+[ ] VIA MANUAL. Abre o editor SQL do alojamento ou o SSMS com acesso autorizado.
+    Seleciona a base do jogo. Executa instalar.sql completo e depois verificar.sql.
+    Numa instalação nova devem aparecer 6 categorias A–F, 40 perguntas ativas por
+    categoria e as tabelas RD_Categorias, RD_Perguntas, RD_Salas e RD_Rondas.
+    O script não cria a base nem a conta SQL.
+[ ] VIA AUTOMÁTICA. Se não tens editor SQL e a conta pode criar tabelas em dbo,
+    avança para o passo 3. O primeiro teste do passo 5 instala as tabelas em falta
+    e o catálogo ao criar uma sala. Para uma instalação parcial consulta LEIA-ME.md.
+
+3  |  Preparar a configuração no PC
+[ ] Na pasta extraída executa
+    .\configurar.ps1
+    Se o servidor, a base ou o utilizador diferirem, ajusta antes de executar.
+    Exemplo com parâmetros
+    .\configurar.ps1 -Servidor 'SERVIDOR' -Base 'BASE' -Utilizador 'UTILIZADOR'
+[ ] Introduz a palavra-passe SQL no pedido do PowerShell. Guarda em privado o código
+    de criação de salas que aparece no fim. O ficheiro site\App_Data\privado.config
+    fica preenchido. Se não puderes executar o script, segue a secção 3 de LEIA-ME.md.
+[ ] Via manual apenas — muda RD_INSTALAR para 0 em privado.config e deixa de fora
+    site\App_Data\instalar.sql. Na via automática mantém RD_INSTALAR a 1 e essa cópia.
+
+4  |  Publicar
+[ ] No gestor de ficheiros do Plesk, envia apenas o CONTEÚDO de site para a pasta
+    do subdomínio. Web.config, Inicio.aspx, Global.asax, api.ashx, App_Code e App_Data
+    devem estar diretamente nessa raiz. Não envies o pacote completo nem os .ps1.
+[ ] Abre https://jogos.p2025.pt/admin e confirma que aparece o formulário de criação.
+    Se o formulário abrir mas a criação falhar, verifica a configuração SQL e o nome
+    do servidor válido para o certificado com o fornecedor. Ver LEIA-ME.md.
+
+5  |  Testar
+[ ] No PowerShell, na pasta extraída, executa
+    .\teste.ps1
+    Introduz o código de criação do passo 3. O teste cria uma sala temporária,
+    verifica participantes, votos, entradas tardias, pódio, leitura e duplas e
+    pede a eliminação da sala de teste no fim. Espera 240 perguntas e a mensagem OK
+    numa instalação nova. Requer B01 e perguntas disponíveis em B e F.
+[ ] Via automática — depois do primeiro teste bem-sucedido muda RD_INSTALAR para 0
+    no privado.config do servidor, retira App_Data/instalar.sql do site e repete o teste.
+[ ] No telemóvel abre https://jogos.p2025.pt/admin. Cria uma sala de ensaio,
+    marca «Também quero participar», escreve o teu nome e guarda o acesso privado
+    em «Participantes e gestão». Partilha apenas o convite público com outro telemóvel.
+[ ] Joga «À mesa». Confirma o sorteio, a votação e o pódio. Toca em «Moderador»
+    para recolher ou abrir a barra. Testa «+15 s» e «Fechar e revelar».
+    Com um terceiro navegador, entra durante a votação e confirma a espera até à seguinte.
+[ ] Para o evento, cria a sala definitiva e partilha a ligação pelo telemóvel.
+    Testa a rede no local. Não precisas de imprimir o QR nem de usar um projetor.

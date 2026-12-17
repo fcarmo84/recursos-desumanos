@@ -7,6 +7,7 @@ site=root/'site'
 for p in (root/'privado.exemplo.config',site/'Web.config'):
     ElementTree.parse(p)
 with ZipFile(root.parent.parent/'Recursos-Desumanos-Plesk.zip','w',ZIP_DEFLATED) as z:
+    z.writestr('00-COMECAR-AQUI.txt',b'\xef\xbb\xbf'+(root/'00-COMECAR-AQUI.txt').read_text(encoding='utf8').replace('\n','\r\n').encode())
     for f in ['Web.config','Inicio.aspx','Global.asax','api.ashx','App_Code/SalaApi.vb','config.js']:
         data=(site/f).read_bytes()
         if f.endswith('.vb'):data=b'\xef\xbb\xbf'+data

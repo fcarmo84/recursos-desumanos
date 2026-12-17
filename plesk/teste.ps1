@@ -14,7 +14,7 @@ Assert-RdTest ($admin.Content -match 'routes.js') 'Verifica a raiz do site e o m
 $secret=Read-Host 'Codigo de criacao da sala de teste' -AsSecureString
 $ptr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
 try{
- $created=Invoke-RdTest @{op='create';title='Ensaio automatico';code=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)}
+ $created=Invoke-RdTest @{op='create';title='Ensaio automatico';hostName='Moderador';code=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)}
 }finally{[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)}
 $id=$created.room
 Assert-RdTest ($id -match '^[0-9]{8}$' -and $created.key) 'A API nao criou a sala.'
@@ -30,29 +30,40 @@ Write-Host 'Perguntas ativas:' ($catalog.questions.PSObject.Properties | Measure
  $one=Invoke-RdTest @{op='join';room=$id;name='Teste A'}
  $two=Invoke-RdTest @{op='join';room=$id;name='Teste B'}
  $lobby=Invoke-RdTest @{op='read';room=$id;key=$hostKey}
- Assert-RdTest ($lobby.count -eq 2) 'Entradas em falta.'
+ Assert-RdTest ($lobby.count -eq 3 -and $lobby.who -eq 'Moderador') 'Entradas em falta.'
  $start=Invoke-RdTest @{op='start';room=$id;key=$hostKey;card='B01'}
  Assert-RdTest ($start.prompt -eq $catalog.questions.B01) 'Pergunta SQL diferente da ronda.'
-$ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.roster[1].id}
+$ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.roster[2].id}
  $vote=Invoke-RdTest $ballot
  Assert-RdTest ($vote.votes -eq 1) 'O voto nao foi registado.'
  $repeat=$false
  try{Invoke-RdTest $ballot|Out-Null}catch{$repeat=$_.Exception.Message -like 'Voto indispon*'}
  Assert-RdTest $repeat 'O voto duplicado nao foi recusado.'
+ $hostVote=Invoke-RdTest @{op='vote';room=$id;key=$hostKey;round=$start.round;target=$lobby.roster[2].id}
+ Assert-RdTest ($hostVote.votes -eq 2 -and $hostVote.voted) 'Falhou o voto do moderador.'
+ $late=Invoke-RdTest @{op='join';room=$id;name='Convidado'}
+ Assert-RdTest ($late.phase -eq 'waiting' -and !$late.options) 'Falhou a espera.'
  $result=Invoke-RdTest @{op='show';room=$id;key=$hostKey}
  $screen=Invoke-RdTest @{op='project';room=$id;key=$lobby.displayKey}
  Assert-RdTest ($screen.top[0].name -eq 'Teste B' -and !$screen.displayKey -and !$screen.roster) 'Falhou a leitura do projetor.'
- Assert-RdTest ($result.podium[0].rank -eq 1 -and $result.validVotes -eq 1 -and $result.eligibleCount -eq 2) 'Falhou o podio.'
+ Assert-RdTest ($result.podium[0].rank -eq 1 -and $result.validVotes -eq 2 -and $result.eligibleCount -eq 3) 'Falhou o podio.'
  $winner=$result.podium[0].id
  $talk=Invoke-RdTest @{op='reply';room=$id;key=$hostKey;id=$winner;round=$start.round}
  Assert-RdTest ($talk.speaker -eq 'Teste B' -and $talk.left -eq 30000) 'Falhou a resposta.'
  $mine=Invoke-RdTest @{op='read';room=$id;key=$two.token}
  Assert-RdTest ($mine.myReply) 'Falhou o convite ao vencedor.'
  $done=Invoke-RdTest @{op='finishReply';room=$id;key=$two.token;id=$winner;round=$start.round}
- Assert-RdTest (!$done.speaker -and $done.podium[0].n -eq 1) 'Falhou o regresso ao podio.'
+ Assert-RdTest (!$done.speaker -and $done.podium[0].n -eq 2) 'Falhou o regresso ao podio.'
  $draw=Invoke-RdTest @{op='draw';room=$id;key=$hostKey;deck='B';seconds='45';large=$true}
- Assert-RdTest ($draw.phase -eq 'reading' -and !$draw.card -and $draw.reader -and $draw.left -eq 45000) 'Falhou o sorteio.'
- $reader=if($draw.reader -eq 'Teste A'){$one.token}else{$two.token}
+ Assert-RdTest ($draw.phase -eq 'reading' -and ($draw.mine -or !$draw.card) -and $draw.reader -and $draw.left -eq 45000) 'Falhou o sorteio.'
+ $reader=switch($draw.reader){
+  'Teste A' {$one.token}
+  'Teste B' {$two.token}
+  'Moderador' {$hostKey}
+  'Convidado' {$late.token}
+ }
+ $joined=Invoke-RdTest @{op='read';room=$id;key=$late.token}
+ Assert-RdTest ($joined.phase -eq 'reading') 'O convidado nao entrou na ronda seguinte.'
  $private=Invoke-RdTest @{op='read';room=$id;key=$reader}
  Assert-RdTest ($private.mine -and $private.prompt -and $private.card -ne 'B01') 'Falhou a leitura privada.'
  $other=Invoke-RdTest @{op='pass';room=$id;key=$reader;round=$draw.round}
@@ -63,12 +74,12 @@ $ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.ros
  Assert-RdTest ($plus.left -gt 45000 -and $plus.phase -eq 'vote') 'Falhou o prolongamento.'
  $back=Invoke-RdTest @{op='skip';room=$id;key=$hostKey;round=$draw.round}
  Assert-RdTest ($back.phase -eq 'lobby') 'Falhou o salto.'
- Invoke-RdTest @{op='partner';room=$id;key=$one.token;id=$lobby.roster[1].id}|Out-Null
- Invoke-RdTest @{op='partner';room=$id;key=$two.token;id=$lobby.roster[0].id}|Out-Null
+ Invoke-RdTest @{op='partner';room=$id;key=$one.token;id=$lobby.roster[2].id}|Out-Null
+ Invoke-RdTest @{op='partner';room=$id;key=$two.token;id=$lobby.roster[1].id}|Out-Null
  $pair=Invoke-RdTest @{op='draw';room=$id;key=$hostKey;deck='F'}
  Invoke-RdTest @{op='ready';room=$id;key=$hostKey;round=$pair.round}|Out-Null
  foreach($k in @($one.token,$two.token)){
-  Invoke-RdTest @{op='vote';room=$id;key=$k;round=$pair.round;target=$lobby.roster[0].id}|Out-Null
+  Invoke-RdTest @{op='vote';room=$id;key=$k;round=$pair.round;target=$lobby.roster[1].id}|Out-Null
  }
  Invoke-RdTest @{op='show';room=$id;key=$hostKey}|Out-Null
  $score=Invoke-RdTest @{op='read';room=$id;key=$two.token}

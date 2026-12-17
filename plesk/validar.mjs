@@ -34,6 +34,17 @@ for (const [page,host] of [['s1234#palco',true],['s1234',false],['t1234',false]]
  vm.runInContext('render(state)',context)
  assert.match(root.innerHTML,/DIREITO DE RESPOSTA/)
  assert.equal(root.innerHTML.includes('finishReply:abc'),!page.startsWith('t'))
+ if(!page.startsWith('t')){
+  context.state={phase:'vote',who:'Filipe',title:'Encontro',card:'B01',count:3,options:[{name:'Ana',id:'aaa'}],roster:[],votes:0}
+  vm.runInContext('render(state)',context)
+  assert.match(root.innerHTML,/vote:aaa/)
+  assert.equal(root.innerHTML.includes('id="dock"'),host)
+  assert.equal(root.innerHTML.includes('Fechar e revelar'),host)
+  context.state.phase='waiting'
+  vm.runInContext('render(state)',context)
+  assert.match(root.innerHTML,/próxima ronda/)
+  assert.doesNotMatch(root.innerHTML,/vote:aaa/)
+ }
  assert.equal(vm.runInContext('invite()',context),base+'/s1234')
 }
 console.log('OK: 240 perguntas únicas, seis baralhos, três interfaces, QR e prioridade do texto SQL com API simulada.')

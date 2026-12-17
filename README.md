@@ -36,7 +36,7 @@ O GitHub Pages serve os ficheiros estáticos de `docs`. O Worker gere a criaçã
 
 - Escreve o nome do jantar e o código de criação. Em Participantes e gestão, escolhe **Guardar acesso privado**. Guarda essa ligação em privado. O fragmento privado permite gerir ou apagar a sala. O endereço visível terminado em #palco depende do navegador atual.
 - Usa **Partilhar convite** ou **Copiar ligação**. O QR é gerado no navegador e só contém a ligação de participação. Podes fechar e reabrir as entradas sem mudar o QR. As salas ficam guardadas até serem eliminadas.
-- Cada pessoa entra como equipa. Na lista, toca em Equipa para mudar para Acompanhante. Nomes repetidos necessitam de uma inicial. Podes retirar uma entrada incorreta. Fecha as entradas antes da primeira votação. Para aceitar atrasados, volta à sala de espera e reabre as entradas.
+- Cada pessoa entra como equipa. Na lista, toca em Equipa para mudar para Acompanhante. Nomes repetidos necessitam de uma inicial. Podes retirar uma entrada incorreta. Enquanto as entradas estiverem abertas, quem chegar durante uma ronda entra em espera e joga na próxima.
 - A participação é voluntária. Quem tiver o convite pode entrar quando a sala estiver aberta. A sessão fica no navegador. Um voto por sessão em cada ronda não garante uma identidade única por pessoa. Não peças dados sensíveis. Os nomes são visíveis nas listas de voto.
 - Ao terminar, regressa à sala de espera e escolhe **Eliminar sala e dados**. O convite deixa de funcionar.
 
@@ -51,7 +51,7 @@ O GitHub Pages serve os ficheiros estáticos de `docs`. O Worker gere a criaçã
 | E · Brinde final | Todos | Todos |
 | F · A dois | Duplas voluntárias | O próprio ou o seu par |
 
-1. Partilha o convite por mensagem ou mostra o QR no telemóvel. Cada pessoa entra com o nome. Se também quiseres jogar, escolhe **Jogar também**, entra com o teu nome e volta a **Gerir a sala**. Ao lançares a ronda, regressas automaticamente ao jogo.
+1. Ao criar a sala, marca **Também quero participar** e escreve o teu nome para jogar e moderar no mesmo ecrã. Deixa a opção desmarcada se quiseres apenas moderar. Partilha o convite por mensagem ou mostra o QR. Cada pessoa entra com o nome. Durante a ronda, toca em **Moderador** para recolher ou expandir a barra. Em **Participantes e gestão** podes bloquear ou permitir entradas. Quem chegar durante uma ronda participa na seguinte. Podes mudar o grupo de quem está em espera. Se retirares um participante ativo, sai na próxima ronda e os votos já registados mantêm-se.
 2. **À mesa** é a opção inicial. Uma sala reúne todas as mesas, incluindo acompanhantes. Todos podem ler, votar ou passar. Não há voto no próprio nem limite de vitórias neste baralho. Só tens de marcar acompanhantes na gestão se usares as regras específicas de grupo.
 3. Toca em **Próxima ronda** para sortear uma pergunta inédita e uma pessoa. O sorteio percorre os participantes antes de repetir leitores. Só a pessoa sorteada vê a pergunta durante a leitura. Pode ler em voz alta e abrir a votação ou passar a vez. Se todos passarem, a votação abre na mesma.
 4. A leitura automática dura 15 segundos até 10 pessoas e 45 segundos a partir de 11. Podes escolher qualquer um destes tempos. A resposta dura 15, 30, 45 ou 60 segundos, inicialmente 30. A gestão permite trocar o leitor, abrir a votação, acrescentar 15 segundos à fase atual, fechar e revelar ou saltar a pergunta. Saltar cancela a pontuação e volta à espera. A pergunta fica fora dos sorteios seguintes.

@@ -34,7 +34,7 @@ createServer(async(req,res)=>{
   if(b.op==='create'){
    if(!secret||b.code!==secret)return send({error:'Código de criação inválido.'})
    if(fs.existsSync(path))return send({error:taken})
-   const key=randomUUID();save(initial(String(b.title||'Jantar da equipa').slice(0,60),key));return send({room:id,key})
+   const key=randomUUID();save(initial(String(b.title||'Jantar da equipa').slice(0,60),key,b.hostName,randomUUID));return send({room:id,key})
   }
   if(!fs.existsSync(path))return send({error:'Sala inexistente ou encerrada.'})
   const s=JSON.parse(fs.readFileSync(path))

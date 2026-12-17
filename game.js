@@ -1,4 +1,8 @@
-export function initial(title,admin){return {title,admin,lock:false,phase:'lobby',card:'',people:[],top:[],totals:{},used:[],end:0}}
+export function initial(title,admin,hostName='',uuid){
+ const name=String(hostName||'').trim().normalize('NFC').replace(/\s+/g,' ')
+ if(hostName&&(!name||name.length>30))throw Error('Indica um nome até 30 caracteres.')
+ const people=name?[{name,id:uuid(),secret:admin,group:'T',wins:0}]:[]
+ return {title,admin,lock:false,phase:'lobby',card:'',people,top:[],totals:{},used:[],end:0}}
 export function game(s,b,now,uuid){
  const fail=m=>{throw Error(m)}
  const clean=v=>String(v||'').trim().normalize('NFC').replace(/\s+/g,' ').slice(0,40)
@@ -11,12 +15,17 @@ export function game(s,b,now,uuid){
  const choose=list=>list[parseInt(uuid().slice(0,8),16)%list.length]
  s.drawn??=[];s.readers??=[];s.skipped??=[]
  function drawReader(){
-  const pool=s.people.filter(p=>!s.skipped.includes(p.id))
+  const pool=s.people.filter(p=>!p.waiting&&!p.leaving&&!s.skipped.includes(p.id))
   if(!pool.length){s.reader=null;s.end=now+s.duration;return}
   let fresh=pool.filter(p=>!s.readers.includes(p.id))
   if(!fresh.length){s.readers=[...s.skipped];fresh=pool}
   s.reader=choose(fresh).id;s.readers.push(s.reader);s.end=now+s.duration+(s.large?45000:15000)
  }
+ function nextRoster(){
+  s.people=s.people.filter(p=>!p.leaving)
+  for(const p of s.people)p.waiting=false
+ }
+ if(host&&['start','draw'].includes(op)&&s.phase!=='vote')nextRoster()
  const mate=p=>p&&p.partner&&find(p.partner)?.partner===p.id?find(p.partner):null
  const pairKey=p=>[p.id,p.partner].sort().join('-')
  const pairs=s.people.filter(p=>mate(p)&&p.id<p.partner)
@@ -26,21 +35,39 @@ export function game(s,b,now,uuid){
   const voter=c==='A'?'T':c==='C'?'C':'',target='AC'.includes(c)?'T':c==='D'?'C':''
   return s.people.some(p=>(!voter||p.group===voter)&&s.people.some(t=>t!==p&&(!target||target===t.group)&&(c==='E'||c==='B'||t.wins<2)))
  }
- const can=p=>p&&(s.card[0]!=='F'||mate(p))&&(!s.voters||p.group===s.voters)
- const eligible=p=>p&&(!s.targets||p.group===s.targets)&&(!'ACD'.includes(s.card[0])||p.wins<2)
+ const can=p=>p&&!p.waiting&&(s.card[0]!=='F'||mate(p))&&(!s.voters||p.group===s.voters)
+ const eligible=p=>p&&!p.waiting&&(!s.targets||p.group===s.targets)&&(!'ACD'.includes(s.card[0])||p.wins<2)
  if(op==='join'&&!me){
-  if(s.lock||s.phase!=='lobby') fail('As entradas estão fechadas. Fala com a organização.')
+  if(s.lock||host) fail('As entradas estão fechadas. Fala com a organização.')
   const name=clean(b.name)
   if(!name||name.length>30)fail('Escreve um nome até 30 caracteres.')
   if(s.people.some(p=>p.name.toLowerCase()===name.toLowerCase()))fail('Nome repetido. Acrescenta a inicial do apelido.')
   if(s.people.length>=150)fail('Sala cheia.')
-  me={id:uuid(),secret:uuid(),name,group:'T',wins:0}
+  me={waiting:s.phase!=='lobby',id:uuid(),secret:uuid(),name,group:'T',wins:0}
   s.people.push(me)
  }
  if(!host&&!me)fail('Sessão inválida.')
  const expired=s.auto&&s.phase==='vote'&&now>=s.end&&op==='read'
  const talking=()=>s.phase==='result'&&s.speaker&&now<s.end
- if(op==='reply'||op==='finishReply'){
+ if(['lock','group','remove'].includes(op)){
+  if(!host)fail('Só o moderador pode gerir a sala.')
+  if(op==='lock')s.lock=!s.lock
+  else{
+   const p=find(b.id)
+   if(!p)fail('Participante inexistente.')
+   if(op==='group'){
+    if(s.phase!=='lobby'&&!p.waiting)fail('Muda o grupo na sala de espera.')
+    p.group=p.group==='T'?'C':'T'
+   }else{
+    if(p===me)fail('O moderador não pode retirar-se.')
+    if(s.phase==='lobby'||p.waiting)s.people=s.people.filter(q=>q!==p)
+    else{
+     p.leaving=true
+     if(reading()&&p.id===s.reader)drawReader()
+    }
+   }
+  }
+ }else if(op==='reply'||op==='finishReply'){
   if(s.phase!=='result'||b.round!==s.round)fail('A ronda já mudou.')
   if(op==='reply'){
    if(!host||talking()||!s.podium?.some(x=>x.rank===1&&x.id===b.id)||s.replied.includes(b.id))fail('Direito de resposta indisponível.')
@@ -68,7 +95,7 @@ export function game(s,b,now,uuid){
   if(op==='extend'&&s.phase==='vote'&&now<s.end&&b.round===s.round){
    if(!reading())s.duration+=15000
    s.end+=15000
-  }else if(op==='lobby'||(op==='skip'&&s.phase==='vote'&&b.round===s.round&&(!s.auto||now<s.end))){s.phase='lobby';s.auto=false;s.reader=null;s.card='';s.used=[];s.totals={};s.top=[];s.podium=[];s.speaker=null;s.replied=[]}
+  }else if(op==='lobby'||(op==='skip'&&s.phase==='vote'&&b.round===s.round&&(!s.auto||now<s.end))){nextRoster();s.phase='lobby';s.auto=false;s.reader=null;s.card='';s.used=[];s.totals={};s.top=[];s.podium=[];s.speaker=null;s.replied=[]}
   else if(expired||(op==='show'&&s.phase==='vote'&&!reading())){
    s.phase='result'
    if(s.card[0]==='F'){
@@ -110,12 +137,10 @@ export function game(s,b,now,uuid){
    s.phase='vote'
    if(a==='F'&&!pairs.length)fail('Formem uma dupla na sala de espera.')
    if(a!=='F'&&!s.people.some(p=>can(p)&&s.people.some(t=>eligible(t)&&p!==t)))fail('Revê os grupos. Faltam votantes ou candidatos.')
-  }else if(s.phase==='lobby'&&op==='lock')s.lock=!s.lock
-  else if(s.phase==='lobby'&&op==='remove')s.people=s.people.filter(p=>p.id!==b.id)
-  else if(s.phase==='lobby'&&op==='group'&&find(b.id)){let p=find(b.id);p.group=p.group==='T'?'C':'T'}
-  else fail('Ação indisponível nesta fase.')
+  }else fail('Ação indisponível nesta fase.')
  }
- const roster=host&&s.phase==='lobby'?s.people.map(({name,id,group})=>({name,id,group})):[]
+ const roster=host?s.people.map(p=>({name:p.name,id:p.id,group:p.group,self:p===me,waiting:!!p.waiting,leaving:!!p.leaving})):[]
+ if(me?.waiting)return {phase:'waiting',title:s.title,who:me.name,count:s.people.length,left:0,token:op==='join'?me.secret:undefined}
  const partner=mate(me),duo=s.card[0]==='F'
  const members=me&&s.phase==='lobby'?s.people.filter(p=>p!==me).map(({name,id})=>({name,id})):null
  const options=me&&isOpen()&&can(me)&&!s.used.includes(me.id)?duo?[{id:me.id,name:'Eu'},{id:partner.id,name:'O meu par · '+partner.name}]:s.people.filter(p=>p!==me&&eligible(p)).map(({id,name})=>({id,name})):null

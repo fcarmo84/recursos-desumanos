@@ -20,6 +20,8 @@ Public Class JogadorRD
     Public Property Chave As String
     Public Property Grupo As String = "T"
     Public Property ParId As String = ""
+    Public Property Espera As Boolean
+    Public Property Saida As Boolean
     Public Property Vitorias As Integer
 End Class
 
@@ -223,6 +225,9 @@ Public Class SalaApi
                         Dim titulo = Campo("title").Trim()
                         If titulo.Length < 1 OrElse titulo.Length > 60 Then Throw New Aviso("Indica um título até 60 caracteres.")
                         s = New EstadoRD With {.Admin=Hash(segredo),.Titulo=titulo,.Projetor=ChaveNova()}
+                        Dim anfitriao=Regex.Replace(Campo("hostName").Normalize().Trim(),"\s+"," ")
+                        If anfitriao.Length>30 OrElse (Campo("hostName")<>"" AndAlso anfitriao="") Then Throw New Aviso("Indica um nome até 30 caracteres.")
+                        If anfitriao<>"" Then s.Pessoas.Add(New JogadorRD With {.Id=Guid.NewGuid().ToString("N"),.Nome=anfitriao,.Chave=s.Admin})
                         resposta = New With {.room=numero,.key=segredo}
                         cmd.CommandText="INSERT INTO dbo.RD_Salas(Numero,Estado) VALUES(@n,@s)"
                     Else
@@ -264,7 +269,7 @@ Public Class SalaApi
     End Function
 
     Private Shared Function PodeVotar(s As EstadoRD, p As JogadorRD) As Boolean
-        If p Is Nothing Then Return False
+        If p Is Nothing OrElse p.Espera Then Return False
         If s.Carta.StartsWith("F") Then Return ParDe(s,p) IsNot Nothing
         If s.Carta.StartsWith("A") Then Return p.Grupo="T"
         If s.Carta.StartsWith("C") AndAlso Not s.Dupla Then Return p.Grupo="C"
@@ -272,7 +277,7 @@ Public Class SalaApi
     End Function
 
     Private Shared Function Candidato(s As EstadoRD,p As JogadorRD) As Boolean
-        If p Is Nothing OrElse s.Carta="" Then Return False
+        If p Is Nothing OrElse p.Espera OrElse s.Carta="" Then Return False
         Dim cat = s.Carta.Substring(0,1)
         If "ACD".Contains(cat) AndAlso p.Vitorias>=2 Then Return False
         If cat="A" OrElse cat="C" Then Return p.Grupo="T"
@@ -337,7 +342,7 @@ Public Class SalaApi
     End Function
 
     Private Shared Sub SortearLeitor(s As EstadoRD, instante As Long)
-        Dim disponiveis=s.Pessoas.FindAll(Function(p) Not s.Passaram.Contains(p.Id))
+        Dim disponiveis=s.Pessoas.FindAll(Function(p) Not p.Espera AndAlso Not p.Saida AndAlso Not s.Passaram.Contains(p.Id))
         If disponiveis.Count=0 Then
             s.LeitorId=""
             s.Fim=instante+s.Duracao
@@ -382,13 +387,13 @@ Public Class SalaApi
         Dim token As String = Nothing
         Dim instante = Agora()
         If op="join" AndAlso pessoa Is Nothing Then
-            If s.Fechada OrElse s.Fase<>"lobby" Then Throw New Aviso("Entradas fechadas. Fala com a organização.")
+            If s.Fechada OrElse gestor Then Throw New Aviso("Entradas fechadas. Fala com a organização.")
             Dim nome = Regex.Replace(Campo("name").Normalize().Trim(),"\s+"," ")
             If nome.Length<1 OrElse nome.Length>30 Then Throw New Aviso("Indica um nome até 30 caracteres.")
             If s.Pessoas.Count>=150 Then Throw New Aviso("Sala cheia.")
             If s.Pessoas.Exists(Function(p) String.Equals(p.Nome,nome,StringComparison.OrdinalIgnoreCase)) Then Throw New Aviso("Nome repetido. Acrescenta uma inicial.")
             token=ChaveNova()
-            pessoa=New JogadorRD With {.Id=Guid.NewGuid().ToString("N"),.Nome=nome,.Chave=Hash(token)}
+            pessoa=New JogadorRD With {.Id=Guid.NewGuid().ToString("N"),.Nome=nome,.Chave=Hash(token),.Espera=(s.Fase<>"lobby")}
             s.Pessoas.Add(pessoa)
         End If
         If Not gestor AndAlso Not proj AndAlso pessoa Is Nothing Then Throw New Aviso("Sessão inválida.")
@@ -440,7 +445,7 @@ Public Class SalaApi
             s.Votaram.Add(pessoa.Id)
         ElseIf op<>"read" AndAlso op<>"join" AndAlso Not proj Then
             If Not gestor Then Throw New Aviso("Apenas o apresentador pode fazer isso.")
-            If s.Fase="result" AndAlso s.Orador<>"" AndAlso instante<s.Fim Then Throw New Aviso("Termina primeiro o direito de resposta.")
+            If op<>"lock" AndAlso op<>"group" AndAlso op<>"remove" AndAlso s.Fase="result" AndAlso s.Orador<>"" AndAlso instante<s.Fim Then Throw New Aviso("Termina primeiro o direito de resposta.")
             Dim sorteio=(op="draw")
             If sorteio Then op="start"
             If op="skip" Then
@@ -454,6 +459,10 @@ Public Class SalaApi
                     s.Fim+=15000L
                 Case "lobby","start"
                     If op="start" AndAlso s.Fase="vote" Then Throw New Aviso("Termina primeiro a votação.")
+                    s.Pessoas.RemoveAll(Function(p) p.Saida)
+                    For Each participante In s.Pessoas
+                        participante.Espera=False
+                    Next
                     If s.Carta<>"" AndAlso Not s.Lidas.Contains(s.Carta) Then s.Lidas.Add(s.Carta)
                     Select Case Campo("seconds")
                         Case "15","30","45","60"
@@ -493,16 +502,22 @@ Public Class SalaApi
                     If leitura OrElse s.Fase<>"vote" Then Throw New Aviso("Não há votação em curso.")
                     Revelar(s)
                 Case "lock","group","remove"
-                    If s.Fase<>"lobby" Then Throw New Aviso("Volta à sala de espera.")
                     If op="lock" Then
                         s.Fechada=Not s.Fechada
                     Else
                         Dim membro=s.Pessoas.Find(Function(p) p.Id=Campo("id"))
                         If membro Is Nothing Then Throw New Aviso("Participante inexistente.")
                         If op="group" Then
+                            If s.Fase<>"lobby" AndAlso Not membro.Espera Then Throw New Aviso("Muda o grupo na sala de espera.")
                             membro.Grupo=If(membro.Grupo="T","C","T")
                         Else
-                            s.Pessoas.Remove(membro)
+                            If membro Is pessoa Then Throw New Aviso("O moderador não pode retirar-se.")
+                            If s.Fase="lobby" OrElse membro.Espera Then
+                                s.Pessoas.Remove(membro)
+                            Else
+                                membro.Saida=True
+                                If leitura AndAlso s.LeitorId=membro.Id Then SortearLeitor(s,instante)
+                            End If
                         End If
                     End If
                 Case Else
@@ -517,9 +532,12 @@ Public Class SalaApi
         Dim lista As New List(Of Object)()
         Dim escolhas As List(Of Object)=Nothing
         Dim votou = pessoa IsNot Nothing AndAlso s.Votaram.Contains(pessoa.Id)
-        If gestor AndAlso s.Fase="lobby" Then
+        If pessoa IsNot Nothing AndAlso pessoa.Espera Then
+            Return New With {.phase="waiting",.title=s.Titulo,.who=pessoa.Nome,.count=s.Pessoas.Count,.[left]=0,.token=token}
+        End If
+        If gestor Then
             For Each membro In s.Pessoas
-                lista.Add(New With {.id=membro.Id,.name=membro.Nome,.[group]=membro.Grupo})
+                lista.Add(New With {.id=membro.Id,.name=membro.Nome,.[group]=membro.Grupo,.self=(membro Is pessoa),.waiting=membro.Espera,.leaving=membro.Saida})
             Next
         End If
         Dim parceiro=ParDe(s,pessoa)

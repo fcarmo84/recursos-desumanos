@@ -38,7 +38,7 @@ Extrai o ZIP no teu computador. No PowerShell local, na pasta extraída, executa
 
 ## 4. Testar antes do encontro
 
-Abre https://jogos.p2025.pt/admin e cria uma sala. Para um ensaio automático a partir de um computador com PowerShell, executa .\teste.ps1 na pasta extraída. O teste pede o código sem o mostrar. Cria uma sala temporária, testa duas entradas, votos, sorteio, tempos e duplas e elimina os dados da sala de teste.
+Abre https://jogos.p2025.pt/admin e cria uma sala. Para um ensaio automático a partir de um computador com PowerShell, executa .\teste.ps1 na pasta extraída. O teste pede o código sem o mostrar. Cria uma sala temporária, testa a participação do moderador, entradas tardias, votos, sorteio, tempos e duplas e elimina os dados da sala de teste.
 
 Testa também com dois telemóveis em redes distintas. Verifica se os endereços diretos funcionam ao atualizar a página. Um erro 404 em /s1234 quando /Inicio.aspx funciona aponta para a configuração de encaminhamento do IIS. Um erro 500 ao abrir o site requer consulta dos registos do Plesk, da versão do Framework e da configuração privada. Não atives erros detalhados para o público.
 
@@ -48,7 +48,7 @@ Cria a sala antes ou no próprio encontro. Deixa o número vazio para gerar oito
 
 Guarda a ligação de gestão em Participantes e gestão → Guardar acesso privado. Essa ligação dá controlo total da sala. Não partilhes com os convidados.
 
-1. Partilha o convite por mensagem ou mostra o QR no telemóvel. Cada pessoa entra com o nome. Se também quiseres jogar, escolhe **Jogar também**, entra com o teu nome e volta a **Gerir a sala**. Ao lançares a ronda, regressas automaticamente ao jogo.
+1. Ao criar a sala, marca **Também quero participar** e escreve o teu nome para jogar e moderar no mesmo ecrã. Deixa a opção desmarcada se quiseres apenas moderar. Partilha o convite por mensagem ou mostra o QR. Cada pessoa entra com o nome. Durante a ronda, toca em **Moderador** para recolher ou expandir a barra. Em **Participantes e gestão** podes bloquear ou permitir entradas. Quem chegar durante uma ronda participa na seguinte. Podes mudar o grupo de quem está em espera. Se retirares um participante ativo, sai na próxima ronda e os votos já registados mantêm-se.
 2. **À mesa** é a opção inicial. Uma sala reúne todas as mesas, incluindo acompanhantes. Todos podem ler, votar ou passar. Não há voto no próprio nem limite de vitórias neste baralho. Só tens de marcar acompanhantes na gestão se usares as regras específicas de grupo.
 3. Toca em **Próxima ronda** para sortear uma pergunta inédita e uma pessoa. O sorteio percorre os participantes antes de repetir leitores. Só a pessoa sorteada vê a pergunta durante a leitura. Pode ler em voz alta e abrir a votação ou passar a vez. Se todos passarem, a votação abre na mesma.
 4. A leitura automática dura 15 segundos até 10 pessoas e 45 segundos a partir de 11. Podes escolher qualquer um destes tempos. A resposta dura 15, 30, 45 ou 60 segundos, inicialmente 30. A gestão permite trocar o leitor, abrir a votação, acrescentar 15 segundos à fase atual, fechar e revelar ou saltar a pergunta. Saltar cancela a pontuação e volta à espera. A pergunta fica fora dos sorteios seguintes.
@@ -62,4 +62,4 @@ Nos baralhos A a E, o pódio mostra os três primeiros lugares e todos os empata
 
 Em cada ronda, o moderador pode dar 30 segundos a cada vencedor, uma vez por pessoa. A resposta é falada na sala. O jogo não grava áudio. Quem recebe a palavra pode passar ou terminar no telemóvel. O moderador também pode terminar. Quando o tempo acaba, a aplicação volta ao pódio e aguarda a próxima ronda. O baralho F conserva a pontuação das duplas.
 
-Para atualizar a versão Sorteio, entre partidas, substitui app.js, style.css e App_Code/SalaApi.vb pelos ficheiros da pasta site. Mantém App_Data e a configuração privada. Não há alterações ao SQL. Recarrega a página nos dispositivos.
+Para atualizar, segue o ficheiro 00-COMECAR-AQUI.txt. Preserva a configuração existente.
