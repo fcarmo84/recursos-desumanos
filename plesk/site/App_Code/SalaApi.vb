@@ -506,7 +506,7 @@ Public Class SalaApi
                 Dim candidatoVoto = s.Pessoas.Find(Function(p) p.Id=alvo)
                 If s.Carta.StartsWith("F") Then
                     If alvo<>pessoa.Id AndAlso alvo<>pessoa.ParId Then Throw New Aviso("Escolha inválida.")
-                ElseIf Not Candidato(s,candidatoVoto) OrElse alvo=pessoa.Id Then
+                ElseIf Not Candidato(s,candidatoVoto) OrElse (alvo=pessoa.Id AndAlso Not s.Carta.StartsWith("B")) Then
                     Throw New Aviso("Escolha inválida.")
                 End If
                 Dim indice = If(s.Dupla,pessoa.Grupo,"*") & alvo
@@ -628,6 +628,7 @@ Public Class SalaApi
                 escolhas.Add(New With {.id=pessoa.Id,.name="Eu"})
                 escolhas.Add(New With {.id=parceiro.Id,.name="O meu par · " & parceiro.Nome})
             Else
+            If s.Carta.StartsWith("B") Then escolhas.Add(New With {.id=pessoa.Id,.name=pessoa.Nome,.self=True})
             For Each membro In s.Pessoas
                 If membro IsNot pessoa AndAlso Candidato(s,membro) Then escolhas.Add(New With {.id=membro.Id,.name=membro.Nome})
             Next

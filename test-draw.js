@@ -34,7 +34,7 @@ for(const n of [6,10,90]){
   }else act('ready',k)
   assert.equal(act('read',other).left,seconds*1000)
   assert.equal(act('extend').phase,'vote')
-  assert.equal(act('read',k).options.length,n-1)
+  assert.equal(act('read',k).options.length,n)
   act('vote',keys[1],{target:id(0)})
   now+=seconds*1000+15000
   assert.throws(()=>act('vote',keys[2],{target:id(0)}))

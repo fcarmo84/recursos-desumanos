@@ -85,7 +85,7 @@ export function game(s,b,now,uuid){
   else s.end=now+s.duration
  }else if(op==='vote'){
   if(!isOpen()||b.round!==s.round||!can(me)||s.used.includes(me.id))fail('Voto indisponível.')
-  if(typeof b.target!=='string'||b.target!==''&&(s.card[0]==='F'?![me.id,me.partner].includes(b.target):b.target===me.id||!eligible(find(b.target))))fail('Escolha inválida.')
+  if(typeof b.target!=='string'||b.target!==''&&(s.card[0]==='F'?![me.id,me.partner].includes(b.target):(b.target===me.id&&s.card[0]!=='B')||!eligible(find(b.target))))fail('Escolha inválida.')
   s.used.push(me.id)
   if(s.compare&&b.target){const scores=s.groups[me.group];scores[b.target]=(scores[b.target]||0)+1}
   if(b.target)s.totals[b.target]=(s.totals[b.target]||0)+1
@@ -144,6 +144,7 @@ export function game(s,b,now,uuid){
  const partner=mate(me),duo=s.card[0]==='F'
  const members=me&&s.phase==='lobby'?s.people.filter(p=>p!==me).map(({name,id})=>({name,id})):null
  const options=me&&isOpen()&&can(me)&&!s.used.includes(me.id)?duo?[{id:me.id,name:'Eu'},{id:partner.id,name:'O meu par · '+partner.name}]:s.people.filter(p=>p!==me&&eligible(p)).map(({id,name})=>({id,name})):null
+ if(options&&s.card[0]==='B')options.unshift({id:me.id,name:me.name,self:true})
  const privateRead=!!reading(),mine=privateRead&&me?.id===s.reader
  const results=s.phase==='result'&&!duo
  return {podium:results?s.podium||[]:[],replied:host&&results?s.replied||[]:[],

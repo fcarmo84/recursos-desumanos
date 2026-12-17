@@ -39,21 +39,25 @@ $ballot=@{op='vote';room=$id;key=$one.token;round=$start.round;target=$lobby.ros
  $repeat=$false
  try{Invoke-RdTest $ballot|Out-Null}catch{$repeat=$_.Exception.Message -like 'Voto indispon*'}
  Assert-RdTest $repeat 'O voto duplicado nao foi recusado.'
+ $phone=Invoke-RdTest @{op='read';room=$id;key=$two.token}
+ Assert-RdTest ($phone.options[0].self -and $phone.options[0].name -eq 'Teste B') 'Falta a opcao Eu.'
+ $selfVote=Invoke-RdTest @{op='vote';room=$id;key=$two.token;round=$start.round;target=$phone.options[0].id}
+ Assert-RdTest ($selfVote.votes -eq 2) 'Falhou o voto no proprio.'
  $hostVote=Invoke-RdTest @{op='vote';room=$id;key=$hostKey;round=$start.round;target=$lobby.roster[2].id}
- Assert-RdTest ($hostVote.votes -eq 2 -and $hostVote.voted) 'Falhou o voto do moderador.'
+ Assert-RdTest ($hostVote.votes -eq 3 -and $hostVote.voted) 'Falhou o voto do moderador.'
  $late=Invoke-RdTest @{op='join';room=$id;name='Convidado'}
  Assert-RdTest ($late.phase -eq 'waiting' -and !$late.options) 'Falhou a espera.'
  $result=Invoke-RdTest @{op='show';room=$id;key=$hostKey}
  $screen=Invoke-RdTest @{op='project';room=$id;key=$lobby.displayKey}
  Assert-RdTest ($screen.top[0].name -eq 'Teste B' -and !$screen.displayKey -and !$screen.roster) 'Falhou a leitura do projetor.'
- Assert-RdTest ($result.podium[0].rank -eq 1 -and $result.validVotes -eq 2 -and $result.eligibleCount -eq 3) 'Falhou o podio.'
+ Assert-RdTest ($result.podium[0].rank -eq 1 -and $result.validVotes -eq 3 -and $result.eligibleCount -eq 3) 'Falhou o podio.'
  $winner=$result.podium[0].id
  $talk=Invoke-RdTest @{op='reply';room=$id;key=$hostKey;id=$winner;round=$start.round}
  Assert-RdTest ($talk.speaker -eq 'Teste B' -and $talk.left -eq 30000) 'Falhou a resposta.'
  $mine=Invoke-RdTest @{op='read';room=$id;key=$two.token}
  Assert-RdTest ($mine.myReply) 'Falhou o convite ao vencedor.'
  $done=Invoke-RdTest @{op='finishReply';room=$id;key=$two.token;id=$winner;round=$start.round}
- Assert-RdTest (!$done.speaker -and $done.podium[0].n -eq 2) 'Falhou o regresso ao podio.'
+ Assert-RdTest (!$done.speaker -and $done.podium[0].n -eq 3) 'Falhou o regresso ao podio.'
  $draw=Invoke-RdTest @{op='draw';room=$id;key=$hostKey;deck='B';seconds='45';large=$true}
  Assert-RdTest ($draw.phase -eq 'reading' -and ($draw.mine -or !$draw.card) -and $draw.reader -and $draw.left -eq 45000) 'Falhou o sorteio.'
  $reader=switch($draw.reader){

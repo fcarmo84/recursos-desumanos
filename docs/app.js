@@ -35,7 +35,32 @@ function manage(s){
 }
 function controls(s,actions){
  if(!admin)return ''
- return '<details id="dock" '+($('dock')?.open===false?'':'open')+'><summary>Moderador'+(s.who?' · '+esc(s.who):'')+' · '+s.count+' participantes</summary><div class="panel"><div class="actions">'+actions+'</div>'+manage(s)+'</div></details><div class="reserve"></div>'
+ return '<details id="dock" '+($('dock')?.open===false?'':'open')+'><summary>Moderador'+(s.who?' · '+esc(s.who):'')+' · '+peopleText(s.count)+'</summary><div class="panel"><div class="actions">'+actions+'</div>'+manage(s)+'</div></details><div class="reserve"></div>'
+}
+const peopleText=n=>n+(n===1?' participante':' participantes')
+const normalizeSearch=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()
+function filterNames(value){
+ const query=normalizeSearch(value)
+ let found=0
+ root.querySelectorAll('.vote button').forEach(el=>{
+  el.hidden=!normalizeSearch(el.textContent).includes(query)
+  if(!el.hidden)found++
+ })
+ $('emptyList').hidden=found>0
+ $('resetSearch').hidden=!value
+}
+function choices(s){
+ const duo=s.card[0]==='F'
+ const opts=[...s.options]
+ if(!duo)opts.sort((a,b)=>Number(!!b.self)-Number(!!a.self)||a.name.localeCompare(b.name,'pt'))
+ let html='<div id="choices">'
+ if(duo)html+='<p>Quem dos dois? Escolhe sem mostrar ao teu par.</p>'
+ if(opts.length>10)html+='<input type="search" autocomplete="off" placeholder="Procurar nome" aria-label="Procurar nome" id="filter"><p id="emptyList" hidden>Nenhum nome encontrado.</p><div id="resetSearch" hidden>'+button('Limpar pesquisa e ver todos','clearSearch','alt')+'</div>'
+ if(!opts.length)html+='<p>Não há candidatos disponíveis nesta ronda.</p>'
+ const pass=button('Passar','vote:','alt')
+ if(opts.length>10)html+=pass
+ html+='<div class="vote">'+opts.map(p=>button(p.self?'Eu · '+p.name:p.name,'vote:'+p.id)).join('')+'</div>'
+ return html+(opts.length<=10?pass:'')+'</div>'
 }
 function mount(html){
  const open=$('settings')?.open, scroll=$('settings')?.parentElement?.scrollTop||0
@@ -43,7 +68,7 @@ function mount(html){
  root.innerHTML=html
  if(open&&$('settings')){$('settings').open=true;$('settings').parentElement.scrollTop=scroll}
  if($('filter')){
-  $('filter').oninput=e=>root.querySelectorAll('.vote button').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(e.target.value.toLowerCase()))
+  $('filter').oninput=e=>filterNames(e.target.value)
   if(value){$('filter').value=value;$('filter').oninput({target:$('filter')})}
   if(focused)$('filter').focus({preventScroll:true})
  }
@@ -110,7 +135,7 @@ function results(s){
 function render(s){
  const name=esc(s.title),c=s.card
  if(s.phase==='waiting'){
-  mount('<small>'+name+' · '+s.count+' participantes</small><h1>Olá, '+esc(s.who)+'!</h1><p>Já estás na sala. Vais jogar a partir da próxima ronda.</p><p>Podes manter esta página aberta.</p>');return
+  mount('<small>'+name+' · '+peopleText(s.count)+'</small><h1>Olá, '+esc(s.who)+'!</h1><p>Já estás na sala. Vais jogar a partir da próxima ronda.</p><p>Podes manter esta página aberta.</p>');return
  }
  if(s.speaker){
   let html='<section class="reading"><label>DIREITO DE RESPOSTA</label><h1><span>'+esc(s.speaker)+'</span></h1><h2>'+esc(s.prompt||questions[c])+'</h2>'
@@ -127,17 +152,17 @@ function render(s){
   mount(card+controls(s,(s.mine?'':button('Abrir votação','ready')+button('Trocar leitor','pass','alt'))+button('+15 s para ler','extend','alt')+button('Saltar pergunta','skip','alt')));return
  }
  if(display){
-  const info='<small>'+name+' · Sala '+esc(room)+' · '+s.count+' participantes</small>'
+  const info='<small>'+name+' · Sala '+esc(room)+' · '+peopleText(s.count)+'</small>'
   root.innerHTML=info+(s.phase==='lobby'?'<div class="ticket"><h2>Entra no jogo</h2>'+qr(invite())+'<b>'+esc(invite())+'</b></div>':
     '<label>'+c+' · '+(s.compare?'Duas perspetivas':rules[c[0]])+'</label><h1>'+esc(s.prompt||questions[c])+'</h1>'+
     (s.phase==='vote'?'<div id="count"></div>':results(s)))
   return
  }
- let html='<small class="hide">'+name+' &nbsp; / &nbsp; '+s.count+' participantes'+(admin?' · Moderador'+(s.who?' · '+esc(s.who):''):' · '+esc(s.who)+' · '+(s.group==='T'?'Equipa':'Acompanhante'))+'</small>'
+ let html='<small class="hide">'+name+' &nbsp; / &nbsp; '+peopleText(s.count)+''+(admin?' · Moderador'+(s.who?' · '+esc(s.who):''):' · '+esc(s.who)+' · '+(s.group==='T'?'Equipa':'Acompanhante'))+'</small>'
  if(s.phase==='lobby'){
   const duoBlock=s.who?'<details id="duo"><summary>'+(s.paired?'Dupla com '+esc(s.paired):'Formar dupla · opcional')+'</summary><p>Para jogar «A dois», escolham o nome um do outro.</p><select aria-label="O meu par" id="partner"><option value="">Sem par</option>'+(s.members||[]).sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(p=>'<option value="'+esc(p.id)+'" '+(p.id===s.chosen?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select><p>'+(s.paired?'Dupla confirmada.':s.chosen?'Falta a outra pessoa escolher o teu nome.':'')+'</p></details>':''
   if(!admin)html+='<h1>Já estás na sala!</h1><p>A pergunta aparece aqui quando o jogo começar.</p>'+duoBlock
-  else html+='<div class="split"><div class="hide"><h1>Sala de espera</h1>'+button('Partilhar convite','share')+button('Copiar ligação','copy','alt')+'<p>'+s.count+' participantes · '+s.pairs+' duplas</p>'+duoBlock+pick()+manage(s)+'</div>'+
+  else html+='<div class="split"><div class="hide"><h1>Sala de espera</h1>'+button('Partilhar convite','share')+button('Copiar ligação','copy','alt')+'<p>'+peopleText(s.count)+' · '+s.pairs+(s.pairs===1?' dupla':' duplas')+'</p>'+duoBlock+pick()+manage(s)+'</div>'+
    '<div class="ticket"><strong>RECURSOS<br>DESUMANOS</strong><h2>'+name+'</h2><b>Sala '+esc(room)+'</b>'+qr(invite())+'Lê o QR e escreve o teu nome.<small>'+esc(invite())+'</small>'+'</div></div>'
  }else{
   html+='<label>'+c+' / '+(s.compare?'Lá em casa · Os dois grupos votam na equipa':rules[c[0]])+'</label><h1>'+esc(s.prompt||questions[c])+'</h1>'
@@ -145,7 +170,7 @@ function render(s){
    html+='<div id="count"></div>'
    if(admin&&!s.who)html+='<p>A acompanhar a votação.</p>'
    else if(c[0]==='F'&&!s.paired)html+='<p>Esta ronda é para duplas. Podes formar uma na sala de espera.</p>'
-   else if(s.options)html+='<div id="choices">'+(c[0]==='F'?'<p>Quem dos dois? Escolhe sem mostrar ao teu par.</p>':'<input placeholder="Procurar nome" id="filter">')+button('Passar','vote:','alt')+'<div class="vote">'+s.options.sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(p=>button(p.name,'vote:'+p.id)).join('')+'</div></div>'
+   else if(s.options)html+=choices(s)
    else html+='<p>'+(s.voted?'Resposta registada.':'Aguarda a revelação.')+'</p>'
   }
   if(s.phase==='vote')html+=controls(s,button('Fechar e revelar','show')+button('+15 s','extend','alt')+button('Saltar pergunta','skip','alt'))
@@ -167,12 +192,13 @@ function render(s){
 function tick(){
  if(!$('count'))return
  let n=Math.max(0,Math.ceil((deadline-Date.now())/1000))
- $('count').textContent=(n?n+' s':'Tempo esgotado')+(screen.speaker?' · Direito de resposta':screen.phase==='reading'?' · Leitura':' · '+screen.votes+' respostas')
+ $('count').textContent=(n?n+' s':'Tempo esgotado')+(screen.speaker?' · Direito de resposta':screen.phase==='reading'?' · Leitura':' · '+screen.votes+(screen.votes===1?' resposta':' respostas'))
  if($('choices'))$('choices').hidden=!n
 }
 root.onclick=async e=>{
  const act=e.target.dataset.act;if(!act)return
  const [op,id]=act.split(':')
+ if(op==='clearSearch'){$('filter').value='';filterNames('');$('filter').blur();return}
  if(op==='share'){
   if(navigator.share){try{await navigator.share({title:'Recursos Desumanos',url:invite()})}catch(err){if(err.name!=='AbortError')prompt('Copia esta ligação',invite())}}
   else prompt('Copia esta ligação',invite())
