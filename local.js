@@ -18,7 +18,7 @@ createServer(async(req,res)=>{
    const path=req.url.split('?')[0].replace(/^\/$/,'/index.html')
    if(!/^\/(index.html|app.js|questions.js|qr.js|style.css|config.js)$/.test(path)){res.writeHead(404);return res.end()}
    res.setHeader('Content-Type',({'js':'text/javascript','css':'text/css','html':'text/html'})[path.split('.')[1]]+'; charset=utf-8')
-   return res.end(fs.readFileSync('docs'+path))
+   return res.end(path==='/config.js'?'const API=""':fs.readFileSync('docs'+path))
   }
   res.setHeader('Content-Type','application/json')
   if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['content-type']!=='application/json')throw Error('Pedido inválido.')
