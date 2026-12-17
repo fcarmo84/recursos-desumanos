@@ -1,0 +1,49 @@
+import {spawn} from 'node:child_process'
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {once} from 'node:events'
+import {fileURLToPath} from 'node:url'
+import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+const dir=mkdtempSync(join(tmpdir(),'rd-')),code=randomUUID(),origin='http://127.0.0.1:18885'
+let server
+async function start(){
+ server=spawn(process.execPath,[fileURLToPath(new URL('./local.js',import.meta.url))],{cwd:dir,env:{...process.env,PORT:'18885',CREATE_CODE:code}})
+ await once(server.stdout,'data')
+}
+async function stop(){server.kill();await once(server,'exit')}
+let room,key
+async function api(op,b={}){
+ const r=await fetch(origin+'/api',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({room,key,op,...b})})
+ return r.json()
+}
+try{
+ await start()
+ assert.ok((await api('create',{code:'no'})).error)
+ ;({room,key}=await api('create',{code,title:'Sala de ensaio'}))
+ assert.ok(room&&key)
+ const names=await Promise.all(Array.from({length:90},(_,i)=>api('join',{key:null,name:'Pessoa '+i})))
+ assert.ok(names.every(p=>p.token))
+ assert.ok((await api('join',{key:null,name:'pessoa 1'})).error)
+ assert.ok((await api('start',{key:names[0].token,card:'B01'})).error)
+ await stop();await start()
+ const all=(await api('read')).roster
+ assert.equal(all.length,90)
+ for(const p of all.filter(p=>Number(p.name.split(' ')[1])>=50))await api('group',{id:p.id})
+ const target=all.find(p=>p.name==='Pessoa 0').id
+ const {round}=await api('start',{card:'C06'})
+ assert.ok(round)
+ const votes=await Promise.all(names.map(p=>api('vote',{round,key:p.token,target})))
+ assert.equal(votes.filter(v=>!v.error).length,40)
+ assert.ok((await api('vote',{round,key:names[70].token,target})).error)
+ assert.equal((await api('show')).top[0].n,40)
+ assert.equal((await api('start',{card:'F03'})).phase,'pair')
+ await api('lobby');await api('lock')
+ assert.ok((await api('join',{key:null,name:'Mais um'})).error)
+ assert.ok((await api('delete')).deleted)
+ assert.ok((await api('read')).error)
+ const q=Function(readFileSync('docs/questions.js','utf8')+';return questions')()
+ assert.equal(Object.keys(q).length,96)
+ console.log('OK: 90 entradas, reinício, permissões, grupos, 40 votos válidos, repetição recusada, resultado, duplas, bloqueio, eliminação e 96 perguntas.')
+}finally{if(server?.exitCode===null&&!server.killed)await stop();rmSync(dir,{recursive:true,force:true})}
