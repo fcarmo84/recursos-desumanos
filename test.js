@@ -28,6 +28,11 @@ try{
  assert.equal(route(publicURL+'/').link('1234'),publicURL)
  assert.equal(route(publicURL+'#host=private').link('1234'),publicURL)
  assert.equal(route(origin+'/').link('1234'),origin+'/s1234')
+ const live='https://jogos.p2025.pt'
+ for(const path of ['/admin','/admin/','/s1234','/t1234#view=demo','/Inicio.aspx']){
+  assert.equal(route(live+path).link('1234'),live+'/s1234')
+ }
+ assert.equal(route(live+'/t1234').room,'1234')
  const tmp=await api('create',{code})
  assert.match(tmp.room,/^[0-9]{8}$/)
  assert.ok((await api('create',{code,number:'abc'})).error)

@@ -2,6 +2,10 @@
 
 Jogo em português para jantares de empresa. O apresentador cria a sala e imprime o convite. Os convidados leem o QR e escrevem o primeiro nome. A sala continua guardada quando se fecha o navegador.
 
+## Instalação principal em jogos.p2025.pt
+
+Segue o [guia Plesk Windows e SQL Server](plesk/LEIA-ME.md). Para gerar o pacote com os ficheiros partilhados de docs, executa `python plesk/empacotar.py` com Python 3. O ZIP é criado um nível acima da pasta do repositório. A configuração real do alojamento nunca é incluída. As instruções de GitHub Pages e Cloudflare abaixo são uma alternativa independente.
+
 ## Convites diretos
 
 Ao criar a sala podes indicar 4 a 10 algarismos. Sem escolha, são gerados oito. Se escolheres 1234, o QR contém exatamente `https://fcarmo84.github.io/recursos-desumanos/s1234` na instalação pública. É um exemplo, não uma sala pré-criada. O convite abre diretamente o campo do nome. O número é público e pode ser adivinhado. Prefere o automático e fecha as entradas depois de verificar os nomes.
