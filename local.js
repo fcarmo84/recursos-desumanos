@@ -2,6 +2,9 @@ import {createServer} from 'node:http'
 import {randomUUID,randomBytes} from 'node:crypto'
 import {networkInterfaces} from 'node:os'
 import fs from 'node:fs'
+import {fileURLToPath} from 'node:url'
+const docs=fileURLToPath(new URL('./docs',import.meta.url))
+import {validRoom,idFor,taken} from './rooms.js'
 import {game,initial} from './game.js'
 fs.mkdirSync('.rd',{recursive:true,mode:0o700})
 if(!fs.existsSync('.rd/code'))fs.writeFileSync('.rd/code',randomBytes(12).toString('hex'),{mode:0o600})
@@ -15,26 +18,28 @@ createServer(async(req,res)=>{
  try{
   if(!hosts.includes(req.headers.host))throw Error('Endereço inválido.')
   if(req.method==='GET'){
-   const path=req.url.split('?')[0].replace(/^\/$/,'/index.html')
-   if(!/^\/(index.html|app.js|questions.js|qr.js|style.css|config.js)$/.test(path)){res.writeHead(404);return res.end()}
+   const path=req.url.split('?')[0].replace(/^\/(?:s\d{4,10}\/?)?$/,'/index.html')
+   if(!/^\/(index.html|app.js|routes.js|questions.js|qr.js|style.css|config.js)$/.test(path)){res.writeHead(404);return res.end()}
    res.setHeader('Content-Type',({'js':'text/javascript','css':'text/css','html':'text/html'})[path.split('.')[1]]+'; charset=utf-8')
-   return res.end(path==='/config.js'?'const API=""':fs.readFileSync('docs'+path))
+   return res.end(path==='/config.js'?'const API=""':fs.readFileSync(docs+path))
   }
   res.setHeader('Content-Type','application/json')
   if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['content-type']!=='application/json')throw Error('Pedido inválido.')
   let body='';req.setEncoding('utf8')
   for await(const part of req){body+=part;if(body.length>1500)throw Error('Pedido demasiado grande.')}
-  const b=JSON.parse(body),id=b.op==='create'?randomUUID():b.room
-  if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Sala inválida.')
+  const b=JSON.parse(body),id=b.op==='create'?idFor(b.number,randomUUID):b.room
+  if(!validRoom(id))throw Error('Sala inválida.')
   const path='.rd/'+id+'.json'
   const save=s=>{fs.writeFileSync(path+'.tmp',JSON.stringify(s),{mode:0o600});fs.renameSync(path+'.tmp',path)}
   if(b.op==='create'){
    if(!secret||b.code!==secret)return send({error:'Código de criação inválido.'})
+   if(fs.existsSync(path))return send({error:taken})
    const key=randomUUID();save(initial(String(b.title||'Jantar da equipa').slice(0,60),key));return send({room:id,key})
   }
   if(!fs.existsSync(path))return send({error:'Sala inexistente ou encerrada.'})
   const s=JSON.parse(fs.readFileSync(path))
-  if(b.op==='delete'&&b.key===s.admin){fs.unlinkSync(path);return send({deleted:true})}
+  if(!s)return send({error:'Sala encerrada.'})
+  if(b.op==='delete'&&b.key===s.admin){save(null);return send({deleted:true})}
   const out=game(s,b,Date.now(),randomUUID)
   if(b.op!=='read')save(s)
   send(out)

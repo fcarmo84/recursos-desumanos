@@ -1,3 +1,4 @@
+import vm from 'node:vm'
 import {spawn} from 'node:child_process'
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -21,7 +22,29 @@ async function api(op,b={}){
 try{
  await start()
  assert.ok((await api('create',{code:'no'})).error)
- ;({room,key}=await api('create',{code,title:'Sala de ensaio'}))
+ const publicURL='https://fcarmo84.github.io/recursos-desumanos/s1234'
+ const route=Function(readFileSync('docs/routes.js','utf8')+';return roomRoute')()
+ assert.equal(route(publicURL).room,'1234')
+ assert.equal(route(publicURL+'/').link('1234'),publicURL)
+ assert.equal(route(publicURL+'#host=private').link('1234'),publicURL)
+ assert.equal(route(origin+'/').link('1234'),origin+'/s1234')
+ const tmp=await api('create',{code})
+ assert.match(tmp.room,/^[0-9]{8}$/)
+ assert.ok((await api('create',{code,number:'abc'})).error)
+ ;({room,key}=await api('create',{code,title:'Sala de ensaio',number:'1234'}))
+ assert.equal(room,'1234')
+ assert.ok((await api('create',{code,number:'1234'})).error)
+ const publicPage=await fetch(origin+'/s1234')
+ assert.equal(publicPage.status,200)
+ assert.match(await publicPage.text(),/routes.js/)
+ const root={querySelector:()=>({})}
+ const fake=vm.createContext({URL,location:new URL(publicURL),document:{getElementById:id=>id==='root'?root:{}},localStorage:{getItem:()=>null},setInterval:()=>{}})
+ for(const f of ['config','qr','questions','routes','app'])vm.runInContext(readFileSync('docs/'+f+'.js','utf8'),fake)
+ assert.equal(vm.runInContext('invite()',fake),publicURL)
+ assert.match(root.innerHTML,/SALA 1234/)
+ assert.equal(root.innerHTML.match(/<input/g).length,1)
+ assert.match(root.innerHTML,/id="name"/)
+ console.log('OK: /s1234, formulário só com nome, convite público sem segredo, criação automática e colisões.')
  assert.ok(room&&key)
  const names=await Promise.all(Array.from({length:90},(_,i)=>api('join',{key:null,name:'Pessoa '+i})))
  assert.ok(names.every(p=>p.token))
@@ -52,6 +75,7 @@ try{
  assert.ok((await api('join',{key:null,name:'Mais um'})).error)
  assert.ok((await api('delete')).deleted)
  assert.ok((await api('read')).error)
+ assert.ok((await api('create',{code,number:'1234'})).error)
  const q=Function(readFileSync('docs/questions.js','utf8')+';return questions')()
  assert.equal(Object.keys(q).length,96)
  console.log('OK: 90 entradas, reinício, permissões, grupos, 40 votos válidos, repetição recusada, resultado, duplas, bloqueio, eliminação e 96 perguntas.')

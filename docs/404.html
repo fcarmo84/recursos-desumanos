@@ -1,0 +1,8 @@
+<!doctype html><html lang="pt-PT"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><script>if(/\/s[0-9]{4,10}\/$/.test(location.pathname))history.replaceState(null,'',location.pathname.slice(0,-1)+location.search+location.hash)</script><base href="/recursos-desumanos/"><title>Recursos Desumanos</title><link rel="stylesheet" href="style.css">
+<body><header><strong>RD<span>///</span></strong> RECURSOS DESUMANOS</header>
+<main id="root"></main><p id="msg" role="alert"></p>
+<script src="config.js"></script><script src="qr.js"></script><script src="questions.js"></script><script src="routes.js"></script><script>
+if(roomRoute(location.href).room){
+ const app=document.createElement('script');app.src='app.js';document.body.appendChild(app)
+}else document.getElementById('root').innerHTML='<h1>Endereço inválido</h1><p>Volta a ler o QR do jantar.</p>'
+</script></body></html>

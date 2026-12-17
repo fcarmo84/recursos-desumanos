@@ -2,12 +2,18 @@
 
 Jogo em português para jantares de empresa. O apresentador cria a sala e imprime o convite. Os convidados leem o QR e escrevem o primeiro nome. A sala continua guardada quando se fecha o navegador.
 
+## Convites diretos
+
+Ao criar a sala podes indicar 4 a 10 algarismos. Sem escolha, são gerados oito. Se escolheres 1234, o QR contém exatamente `https://fcarmo84.github.io/recursos-desumanos/s1234` na instalação pública. É um exemplo, não uma sala pré-criada. O convite abre diretamente o campo do nome. O número é público e pode ser adivinhado. Prefere o automático e fecha as entradas depois de verificar os nomes.
+
+A página personalizada `docs/404.html` carrega o jogo nas rotas diretas do GitHub Pages. O servidor estático devolve HTTP 404 nessas rotas, mas o navegador apresenta o formulário em JavaScript no próprio endereço. Ao mudar o nome do repositório, atualiza o caminho base nessa página. Os convites antigos com `?sala=` continuam válidos. Ao eliminar uma sala, apenas o número fica reservado para que um convite antigo nunca abra outro jantar.
+
 ## Ensaio numa rede local
 
 1. Extrai o projeto. Num computador com Node.js 22 ou 24, abre `iniciar.cmd` no Windows ou executa `node local.js` na pasta do projeto. Não precisas de instalar pacotes.
 2. Guarda o código privado indicado no terminal. No computador do apresentador, abre o endereço da rede Wi-Fi mostrado, por exemplo `http://192.168.1.25:8787/`. Evita localhost no convite. Mantém o terminal aberto.
 3. Liga um telemóvel à mesma rede e testa o endereço. O router tem de permitir comunicação entre clientes. Usa apenas numa rede privada de confiança, pois este servidor local usa HTTP.
-4. Se mudares de rede ou de IP, abre no computador a ligação privada com o novo endereço, mantendo a parte a partir de `?sala=`. Volta a imprimir os convites. Para imprimir antes de chegar ao restaurante, prefere o endereço público definitivo.
+4. Se mudares de rede ou de IP, abre no computador a ligação privada com o novo endereço, mantendo a parte a partir de `/s`. Volta a imprimir os convites. Para imprimir antes de chegar ao restaurante, prefere o endereço público definitivo.
 
 As salas locais ficam em `.rd`. A versão online usa um armazenamento separado. Não sincronizes esta pasta com o GitHub. O teste `node test.js` cria uma sala temporária isolada, simula 90 entradas e verifica regras, persistência e eliminação.
 

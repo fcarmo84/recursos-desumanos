@@ -1,4 +1,5 @@
 import {DurableObject} from "cloudflare:workers"
+import {validRoom,idFor,taken} from './rooms.js'
 import {game,initial} from './game.js'
 const uuid=()=>crypto.randomUUID()
 const reply=data=>Response.json(data)
@@ -16,9 +17,9 @@ export default {
    let id=b.room
    if(b.op==='create'){
     if(!env.CREATE_CODE||b.code!==env.CREATE_CODE)return Response.json({error:'Código de criação inválido.'},{headers})
-    id=uuid()
+    try{id=idFor(b.number,uuid)}catch(e){return Response.json({error:e.message},{headers})}
    }
-   if(!/^[a-f0-9-]{36}$/.test(id))throw Error()
+   if(!validRoom(id))throw Error()
    const stub=env.ROOMS.get(env.ROOMS.idFromName(id))
    const r=await stub.fetch('https://room.local/',{method:'POST',body:JSON.stringify({...b,room:id,code:undefined})})
    return Response.json(await r.json(),{headers})
@@ -35,14 +36,15 @@ export class Room extends DurableObject{
   const b=await req.json()
   const row=this.db.exec('SELECT data FROM room WHERE id=1').toArray()[0]
   const save=s=>this.db.exec('INSERT OR REPLACE INTO room VALUES(1,?)',JSON.stringify(s))
-  if(b.op==='create'&&!row){
+  if(b.op==='create'&&row)return reply({error:taken})
+  if(b.op==='create'){
    const key=uuid()
    save(initial(String(b.title||'Jantar da equipa').slice(0,60),key))
    return reply({room:b.room,key})
   }
-  if(!row)return reply({error:'Sala inexistente ou encerrada.'})
+  if(!row||row.data==='null')return reply({error:'Sala inexistente ou encerrada.'})
   const s=JSON.parse(row.data)
-  if(b.op==='delete'&&b.key===s.admin){this.db.exec('DELETE FROM room');return reply({deleted:true})}
+  if(b.op==='delete'&&b.key===s.admin){save(null);return reply({deleted:true})}
   try{
    const res=game(s,b,Date.now(),uuid)
    if(b.op!=='read')save(s)
